@@ -75,9 +75,12 @@ fun lineAlone(prog: &Bytes, hay: &Bytes, ls: U64, le: U64, o: &mut Bytes, ws: &m
   clever_regex_find_at(prog, hay.sub(ls, le - ls), 0u64, o.sub(H_SPAN, 16u64), ws.sub(0u64, WS_LIT)) == 1u64
 }
 
-// The next line in [at, hi) holding a match: its start, or hi when there is none.
+// The next line in [at, hi) holding a match: its start, or hi when there is none; and
+// whether a buffer match crossed a line (the pattern can match a newline: the caller then
+// searches the rest of its range line by line, since each whole-buffer search could run to
+// the range's end again, quadratic in the range).
 @noabort(strict)
-fun nextMatchLine(prog: &Bytes, lit: &Bytes, hay: &Bytes, at0: U64, hi: U64, perLine: Bool, o: &mut Bytes, ws: &mut Bytes): U64 {
+fun nextMatchLine(prog: &Bytes, lit: &Bytes, hay: &Bytes, at0: U64, hi: U64, perLine: Bool, o: &mut Bytes, ws: &mut Bytes): (U64, Bool) {
   var at = at0
   var fuel = hi -% at0 +% 1u64
   while (at < hi && fuel > 0u64) decreases (fuel) {
@@ -85,34 +88,37 @@ fun nextMatchLine(prog: &Bytes, lit: &Bytes, hay: &Bytes, at0: U64, hi: U64, per
     if (lit.len > 0u64) {
       // the literal, then its line alone
       if (hi > hay.len || o.len < H_SPAN + 16u64 || ws.len < WS_LIT ||
-          clever_regex_find_at(lit, hay.sub(0u64, hi), at, o.sub(H_SPAN, 16u64), ws.sub(WS_LIT, ws.len - WS_LIT)) != 1u64) { return hi }
+          clever_regex_find_at(lit, hay.sub(0u64, hi), at, o.sub(H_SPAN, 16u64), ws.sub(WS_LIT, ws.len - WS_LIT)) != 1u64) { return (hi, false) }
       val s = rd64(o, H_SPAN)
-      if (s >= hi) { return hi }
+      if (s >= hi) { return (hi, false) }
       val ls = lineStartOf(hay, at, s)
       val le = nextNl(hay, s, hi)
-      if (lineAlone(prog, hay, ls, le, o, ws)) { return ls }
+      if (lineAlone(prog, hay, ls, le, o, ws)) { return (ls, false) }
       at = le +% 1u64
     } else if (perLine) {
       val le = nextNl(hay, at, hi)
-      if (lineAlone(prog, hay, at, le, o, ws)) { return at }
+      if (lineAlone(prog, hay, at, le, o, ws)) { return (at, false) }
       at = le +% 1u64
     } else {
       // the range alone (every line of it ends before hi, so no line's match is lost; a
       // search of the whole batch would scan past hi when nothing matches)
       if (hi > hay.len || o.len < H_SPAN + 16u64 || ws.len < WS_LIT ||
-          clever_regex_find_at(prog, hay.sub(0u64, hi), at, o.sub(H_SPAN, 16u64), ws.sub(0u64, WS_LIT)) != 1u64) { return hi }
+          clever_regex_find_at(prog, hay.sub(0u64, hi), at, o.sub(H_SPAN, 16u64), ws.sub(0u64, WS_LIT)) != 1u64) { return (hi, false) }
       val s = rd64(o, H_SPAN)
       val e = rd64(o, H_SPAN + 8u64)
-      if (s >= hi) { return hi }
+      if (s >= hi) { return (hi, false) }
       val ls = lineStartOf(hay, at, s)
       val le = nextNl(hay, s, hi)
-      // a match inside one line, or its first line on its own
-      if (e <= le || lineAlone(prog, hay, ls, le, o, ws)) { return ls }
-      at = le +% 1u64
+      // a match inside one line; or one across lines: its first line on its own, and from
+      // there on line by line
+      if (e <= le) { return (ls, false) }
+      return (if (lineAlone(prog, hay, ls, le, o, ws)) { ls } else { NO_LINE }, true)
     }
   }
-  hi
+  (hi, false)
 }
+
+const NO_LINE: U64 = 0xFFFFFFFFFFFFFFFFu64
 
 // The task: lines with a match in hay[lo, hi), records into `o` (see above).
 @noabort(strict)
@@ -128,15 +134,22 @@ fun searchRange(prog: &Bytes, lit: &Bytes, hay: &Bytes, ft: &Bytes, nfiles: U64,
   var fileNl = 0u64
   var fileIn = ftStart(ft, f) >= lo
   var cnt = 0u64
+  var pl = perLine
   var fuel = hi -% lo +% 2u64
   while (at < hi && fuel > 0u64) decreases (fuel) {
     fuel = fuel - 1u64
     if (n >= REC_CAP) { break }
-    val ls = nextMatchLine(prog, lit, hay, at, hi, perLine, o, ws)
-    if (ls >= hi) {
+    val (ls0, crossed) = nextMatchLine(prog, lit, hay, at, hi, pl, o, ws)
+    if (crossed) { pl = true }
+    if (ls0 == NO_LINE) {
+      // a crossing match whose first line has none: on from the next line, line by line
+      val s = rd64(o, H_SPAN)
+      at = nextNl(hay, s, hi) +% 1u64
+    } else if (ls0 >= hi) {
       at = hi
       break
-    }
+    } else {
+    val ls = ls0
     // the file of the line (files only move forward)
     if (ls >= fEnd) {
       if (mode == M_COUNT && cnt > 0u64) {
@@ -177,6 +190,7 @@ fun searchRange(prog: &Bytes, lit: &Bytes, hay: &Bytes, ft: &Bytes, nfiles: U64,
       wr64(o, TASK_HDR +% n *% REC_SIZE +% 8u64, 1u64)
       n = n + 1u64
       at = if (fEnd > le) { fEnd } else { le +% 1u64 }
+    }
     }
   }
   if (mode == M_COUNT && cnt > 0u64 && n < REC_CAP) {

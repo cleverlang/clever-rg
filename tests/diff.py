@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -190,7 +191,10 @@ def fixture_cases():
 
 TOKENS = ["fun", "the", "orem", "e", "s", "x", "a", "_", "(", ")", "\\(", "\\.", ".", "\\w+", "\\s+", "\\s*", "\\d", "[a-z]+",
           "[A-Z]", "[^ ]", "?", "*", "+", "{2}", "{1,3}", "{0,2}", "|", "(?:", "(?i)", "\\b", "^", "$", "Ш", "λ", "→", "[tf]", "-", ":",
-          "let", "val ", " ", "::", "\\p{L}", "\\x41", "{", "}", "\\{"]
+          "let", "val ", " ", "::", "\\p{L}", "\\x41", "{", "}", "\\{",
+          # constructs the inner-literal extraction must not misread
+          "[[:alpha:]]", "[a[bc]]", "\\<", "\\>", "\\pL", "\\PL", "(?s)", "(?-m)", "(?s-m:", "\\A", "\\z",
+          "[^\\x01]+", ".*", "\\\\n", "\\t", "\\u0041", "[\\]x]"]
 
 
 def gen_pattern(r):
@@ -217,11 +221,40 @@ def pattern_cases():
             check(o + ["--", p] + [os.path.relpath(x, CLEVERLANG) for x in roots], CLEVERLANG, "generated")
 
 
+# ---------------------------------------------------------------- one big file
+
+def big_cases():
+    """A 20 MB file of short lines: patterns that match across lines (searched line by line
+    after the first crossing; each must finish within 30 s, where a rescan of the rest of
+    the range per line was quadratic), per-line patterns, and -j1 -n with more matching
+    lines than a task's record space (the main thread finishes the range)."""
+    d = os.path.join(FIX, "big")
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, "lines.txt")
+    if not os.path.exists(f):
+        r = random.Random(99)
+        words = ["fun", "theorem", "x", "let", "val", "e", "lemma", "Шерлок", "ab", "foo"]
+        with open(f, "w") as o:
+            total = 0
+            while total < 20 * 1024 * 1024:
+                line = " ".join(r.choice(words) for _ in range(r.randint(0, 6))) + "\n"
+                o.write(line)
+                total += len(line.encode())
+    for o in (["-c", "[^\\x01]+"], ["-c", "(?s)e.*e"], ["-j1", "-c", "\\s+$"], ["-c", "\\W+x"], ["-n", "(?s)lemma.foo"],
+              ["-c", "\\Atheorem"], ["-c", "(?-m)foo$"], ["-c", "(?s-m:^x)"], ["-j1", "-n", "e"], ["-j2", "-n", "fun|x"]):
+        t0 = time.time()
+        check(o + ["lines.txt"], d, "big")
+        if time.time() - t0 > 30:
+            stats["diffs"] += 1
+            print(f"SLOW big {o}: {time.time() - t0:.1f} s")
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"no binary at {BIN}")
         return 2
     fixture_cases()
+    big_cases()
     pattern_cases()
     unicode_cases()
     cleverlang_cases()

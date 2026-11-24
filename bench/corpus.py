@@ -12,7 +12,7 @@ ignore file applies; ripgrep and clever-rg both honour those).
              synthetic sentences of real words in eight scripts) repeated
   tree/      a synthetic source tree: cleverlang's text sources copied 8 times over into
              nested directories (a .git and a .gitignore at its root ignoring *.tmp, which
-             a tenth of the files are), about 20,000 files
+             a tenth of the files are): 12,753 files, 120 MB
 
 Prints one line per corpus with its SHA-256 (the benchmark log records them).
 """

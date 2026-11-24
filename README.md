@@ -14,8 +14,10 @@ skips hidden and binary files, and searches every batch of files on all cores wi
 - **Total cores.** Line scanning, binary detection, gitignore parsing and matching, and the
   per-task search are `@noabort(strict)`: under `CLEVER_TV=strict` the compiler proves no
   bounds, overflow, shift or unwrap trap is left in them, and that nothing in them
-  allocates or recurses. There is no `unsafe` anywhere. `main` allocates and does I/O, so it is
-  the one place that may trap (out of memory), as in every Clever program.
+  allocates or recurses. There is no `unsafe` anywhere. The glue (`main`, batching,
+  reading, output, the generated walker) is not `@noabort`: `clever checks` leaves 326
+  distinct trap sites in it and the capability model code, so a violated check there ends
+  the process with a trap, never undefined behaviour.
 - **Kernel-proven laws.** 15 laws are proven by the Clever kernel (`proof by bv`). They
   cover the word-level steps the loops are built from, not the loops, which are tested:
   - the exact newline mask of a word, word and block newline counts, and the population count;
@@ -58,6 +60,7 @@ stay below it.
   stdin is not a terminal.
 - **The working directory must be reachable without symbolic links.** On macOS `/tmp` and
   `/var` are links; `bin/clever-rg` passes the physical path.
+- **A line longer than 16 MiB** is searched in 16 MiB pieces (ripgrep grows its buffer).
 - **Directories.** One directory fd is pinned per directory visited (the `Fs` runtime has no
   way to close one), so `ulimit -n` bounds the number of directories. Directories nested more
   than 64 levels below a search root are skipped, with a message.

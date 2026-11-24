@@ -605,10 +605,13 @@ fun bytesAt(h: &Bytes, i: U64, n: &Bytes): Bool {
   true
 }
 
-// The longest literal every match of `p` holds, or nothing: conservative (ripgrep's inner
-// literal idea): none with a top-level `|` or an inline flag group; runs of plain
-// characters at the top level, a quantified one ending its run (`?`, `*`, `{0` drop it).
-// Kept only when it is a strict part of the pattern and at least 3 bytes long.
+// The longest literal every match of `p` holds, or nothing (ripgrep's inner literal idea).
+// Conservative: nothing at all for a pattern with a top-level `|`, an inline flag group, a
+// nested or POSIX class, or an escape it does not model (\x, \u, \U, \t ...); otherwise the
+// longest run of plain characters at the top level (an escaped metacharacter is one), a
+// quantified one ending its run (`?`, `*`, `{0` drop it). Classes, groups, `.`, anchors and
+// the escapes \b \B \w \W \d \D \s \S \A \z \< \> \p.. end a run. Kept only when it is a strict
+// part of the pattern and at least 3 bytes long.
 fun requiredLiteral(p: &Bytes): Bytes {
   var best = Bytes()
   var cur = Bytes()
@@ -621,41 +624,53 @@ fun requiredLiteral(p: &Bytes): Bytes {
     var next = i + 1u64
     if (c == 124u8 && depth == 0u64) { return Bytes() }
     if (c == 40u8) {
-      if (i + 1u64 < p.len && p[i + 1u64] == 63u8) {
-        // `(?:` is only a group; any other `(?` may set flags
-        if (!(i + 2u64 < p.len && p[i + 2u64] == 58u8)) { return Bytes() }
-      }
+      if (i + 1u64 < p.len && p[i + 1u64] == 63u8 && !(i + 2u64 < p.len && p[i + 2u64] == 58u8)) { return Bytes() }
       depth = depth + 1u64
+      if (i + 1u64 < p.len && p[i + 1u64] == 63u8) { next = i + 3u64 }
     } else if (c == 41u8) {
       if (depth > 0u64) { depth = depth - 1u64 }
     } else if (c == 91u8) {
-      // a class: skip to its end (`]` first is a member; escapes)
+      // a class: to its `]` (`^` and a leading `]` allowed, escapes skipped); a `[` inside
+      // (nested or POSIX) is not modelled
       var j = i + 1u64
       if (j < p.len && p[j] == 94u8) { j = j + 1u64 }
       if (j < p.len && p[j] == 93u8) { j = j + 1u64 }
+      var closed = false
       while (j < p.len) decreases (p.len - j) {
-        if (p[j] == 92u8) { j = j + 1u64 }
-        else if (p[j] == 93u8) { break }
+        val d = p[j]
+        if (d == 91u8) { return Bytes() }
+        if (d == 93u8) {
+          closed = true
+          break
+        }
+        if (d == 92u8) { j = j + 1u64 }
         j = j + 1u64
       }
+      if (!closed) { return Bytes() }
       next = j + 1u64
-    } else if (c == 92u8 && i + 1u64 < p.len) {
+    } else if (c == 92u8) {
+      if (i + 1u64 >= p.len) { return Bytes() }
       val e = p[i + 1u64]
       next = i + 2u64
-      // an escaped punctuation character is itself; any other escape is a class or a look
-      if (isMeta(e) || e == 47u8 || e == 58u8 || e == 33u8 || e == 64u8 || e == 34u8 || e == 39u8 || e == 61u8 || e == 60u8 || e == 62u8 || e == 44u8 || e == 37u8) {
+      if (isMeta(e)) {
         atom.push(e)
         plain = depth == 0u64
-      } else if ((e == 112u8 || e == 80u8) && i + 2u64 < p.len && p[i + 2u64] == 123u8) {
-        var j = i + 3u64
-        while (j < p.len) decreases (p.len - j) {
-          if (p[j] == 125u8) { break }
-          j = j + 1u64
+      } else if (e == 98u8 || e == 66u8 || e == 119u8 || e == 87u8 || e == 100u8 || e == 68u8 ||
+                 e == 115u8 || e == 83u8 || e == 65u8 || e == 122u8 || e == 60u8 || e == 62u8) {
+        // an assertion or a class: ends the run
+      } else if (e == 112u8 || e == 80u8) {
+        if (i + 2u64 < p.len && p[i + 2u64] == 123u8) {
+          var j = i + 3u64
+          while (j < p.len) decreases (p.len - j) {
+            if (p[j] == 125u8) { break }
+            j = j + 1u64
+          }
+          next = j + 1u64
+        } else {
+          next = i + 3u64
         }
-        next = j + 1u64
-      } else if (e == 120u8 || e == 117u8 || e == 85u8) {
-        // \x.., \u.., \U..: not followed (end the run)
-        return if (best.len >= 3u64 && best.len < p.len) { best } else { Bytes() }
+      } else {
+        return Bytes()
       }
     } else if (c == 46u8 || c == 94u8 || c == 36u8) {
     } else if (c == 42u8 || c == 43u8 || c == 63u8) {
@@ -679,19 +694,33 @@ fun requiredLiteral(p: &Bytes): Bytes {
       next = i + n
       plain = depth == 0u64
     }
-    // a quantifier after the atom
+    // a quantifier after the atom (and a lazy `?` after it); a second quantifier on top
+    // (`n{2}{0,2}`) is not modelled
     var optional = false
     var quant = false
     if (next < p.len) {
       val q = p[next]
+      var qe = next
       if (q == 42u8 || q == 63u8) {
         optional = true
         quant = true
+        qe = next + 1u64
       } else if (q == 43u8) {
         quant = true
+        qe = next + 1u64
       } else if (q == 123u8) {
         quant = true
         if (next + 1u64 < p.len && p[next + 1u64] == 48u8) { optional = true }
+        var j = next + 1u64
+        while (j < p.len) decreases (p.len - j) {
+          if (p[j] == 125u8) { break }
+          j = j + 1u64
+        }
+        qe = j + 1u64
+      }
+      if (quant) {
+        if (qe < p.len && p[qe] == 63u8) { qe = qe + 1u64 }
+        if (qe < p.len && (p[qe] == 42u8 || p[qe] == 43u8 || p[qe] == 63u8 || p[qe] == 123u8)) { return Bytes() }
       }
     }
     if (plain && !optional) {
@@ -702,10 +731,47 @@ fun requiredLiteral(p: &Bytes): Bytes {
       if (cur.len > best.len) { best = cur.share() }
       cur = Bytes()
     }
-    i = next
+    i = if (next > i) { next } else { i + 1u64 }
   }
   if (cur.len > best.len) { best = cur }
   if (best.len >= 3u64 && best.len < p.len) { best } else { Bytes() }
+}
+
+// Does `p` hold a newline: a raw one, or the escape \n (escapes parsed, so \\n is not one)?
+fun hasNewline(p: &Bytes): Bool {
+  var i = 0u64
+  while (i < p.len) decreases (p.len - i) {
+    if (p[i] == 10u8) { return true }
+    if (p[i] == 92u8 && i + 1u64 < p.len) {
+      if (p[i + 1u64] == 110u8) { return true }
+      i = i + 2u64
+    } else {
+      i = i + 1u64
+    }
+  }
+  false
+}
+
+// Does `p` hold an inline flag group that turns a flag off (`(?-m)`, `(?s-m:..)`): then `^`
+// and `$` may not be line anchors, and every line is searched alone.
+fun hasFlagOff(p: &Bytes): Bool {
+  var i = 0u64
+  while (i + 1u64 < p.len) decreases (p.len - i) {
+    if (p[i] == 92u8) { i = i + 2u64 }
+    else if (p[i] == 40u8 && p[i + 1u64] == 63u8) {
+      var j = i + 2u64
+      while (j < p.len) decreases (p.len - j) {
+        val d = p[j]
+        if (d == 45u8) { return true }
+        if (d == 58u8 || d == 41u8) { break }
+        j = j + 1u64
+      }
+      i = if (j > i) { j } else { i + 1u64 }
+    } else {
+      i = i + 1u64
+    }
+  }
+  false
 }
 
 fun contains(h: &Bytes, n: &Bytes): Bool {
@@ -860,7 +926,7 @@ partial fun main(io: Io): U8 {
   }
   if (list) { mode = M_LIST } else if (count) { mode = M_COUNT } else if (lineNo) { mode = M_LINES_N }
   // the regex: ripgrep's line semantics (see docs/DESIGN.md)
-  if (contains(pattern, b"\n") || (!fixed && contains(pattern, b"\\n"))) {
+  if (contains(pattern, b"\n") || (!fixed && hasNewline(pattern))) {
     err.println(b"clever-rg: the literal \"\\n\" is not allowed in a regex")
     return 2u8
   }
@@ -872,7 +938,7 @@ partial fun main(io: Io): U8 {
     w.append(b")\\b{end-half}")
     re = w
   }
-  if (!fixed && (contains(pattern, b"\\A") || contains(pattern, b"\\z") || contains(pattern, b"(?-"))) {
+  if (!fixed && (contains(pattern, b"\\A") || contains(pattern, b"\\z") || hasFlagOff(pattern))) {
     opts = opts | O_PERLINE
   }
   val flags = 32u32 | 2u32 | (if (ci) { 1u32 } else { 0u32 })

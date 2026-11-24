@@ -115,6 +115,15 @@ directory handles, and `mmap` (docs/DESIGN.md).
 | 1/m-literal | 50.7 ms (48.6 ms) | 54.8 ms (53.9 ms) | **1.08** (loss) | 0/5 | 1.06 / 1.03 |  |
 | 1/m-regex | 86.3 ms (82.8 ms) | 86.8 ms (85.2 ms) | **1.01** (tie) | 2/5 | 1.14 / 1.08 |  |
 
+## What this does not cover
+
+- ripgrep is Homebrew's prebuilt 15.2.0 (`features:+pcre2`), not a build from source with
+  `-C target-cpu=native`; GNU grep is not installed on this host (only BSD grep) and is not
+  compared.
+- The many-file corpora are cleverlang's tree (2,948 files, 42 MB after its ignore files)
+  and a synthetic tree of 12,753 files (120 MB), not a multi-hundred-MB tree.
+- Output to a pipe or `/dev/null` only: terminal output (colours, headings) is not built.
+
 ## Tried and rejected
 
 - **A 128 MiB batch**: a 200 MiB literal search took 24.8 ms, against 18.5 ms with 16 MiB
