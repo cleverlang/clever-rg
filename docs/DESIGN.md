@@ -1,0 +1,163 @@
+# clever-rg: design
+
+A line-oriented recursive searcher in Clever, with ripgrep's defaults and output, built
+on clever-regex (`../clever-regex/src`, package `regex`, imported unchanged) for every
+match. Everything that touches files goes through the `Fs` capability; the cores that
+decide what a line, a binary file and an ignored path are, are `@noabort(strict)`.
+
+This document starts from what was measured before any code was written (2026-11-24,
+Apple M5 Max, 18 cores, files in the page cache), because those measurements decide what
+clever-rg can and cannot win.
+
+## What the platform allows (measured)
+
+**Reading through `Fs`.** The runtime (`cleverlang/runtime/clever_io.c`) confines every
+path to the run's root (`CLEVER_ROOT`, else the current directory), refuses `.` and `..`
+components, and resolves each path from the view's directory with one
+`openat(O_NOFOLLOW | O_DIRECTORY)` per component, under one process-wide mutex. A
+directory listing is `entry(dir, k, name)`, the k-th name in byte order, served from a
+one-directory cache.
+
+| walk of cleverlang (23,347 files, no ignore files), no reading | time |
+|---|---:|
+| full paths from the root, `isDir` + `open` per entry | 3,373 ms (130 µs per entry) |
+| one view per directory (`withUnder`), names listed first, `fileSize` then `isDir` | 126 ms (5.4 µs per file) |
+| ripgrep `--files -j1` (directory entry types, no stat) | 60 ms |
+| the same walk reading every byte (2 GB) | 612 ms |
+
+So clever-rg walks with one view per directory and single-component paths. Two limits
+stay:
+
+- **One I/O thread.** A capability is affine: one task uses it, and `Fs` has no `split`
+  (`Net` has). `par for` and parallel `let` bodies may not use capabilities at all. Every
+  open, read and listing runs on the main thread; ripgrep walks and reads on 18.
+- **No recursion through views.** `withUnder` lends a view to a lambda, and a recursive
+  cycle through the template has no measure, so the walker is generated: one function per
+  depth level (`tools/gen_walk.py`, 64 levels; deeper directories are walked with paths
+  relative to the deepest view). `openDir` pins a directory fd for the rest of the run (there
+  is no close); when that fails (a low `ulimit -n`) the walker falls back to paths relative
+  to the parent view.
+
+What would close the multi-file gap is in cleverlang's runtime, which this project does
+not change: a splittable read-only `Fs` view for parallel tasks, a batched directory read
+with entry types, closing directory handles, and `mmap` (or `readAt` relative to a
+directory handle).
+
+**Searching in parallel.** `par for` over `chunksExact(const)` gives each task its own
+chunk of a preallocated buffer: its clever-regex workspace (4.8 MiB, `WS_CHUNK` = 8 MiB) and
+its output records; the haystack and the program are shared through `&`. A spike over a
+210 MB file of source code (lines with a match, counts identical to ripgrep's):
+
+| pattern | read (one thread) | search, 1 task | search, 18 tasks | ripgrep total |
+|---|---:|---:|---:|---:|
+| `theorem` | 16 ms | 9.7 ms | 2.1 ms | 20 ms |
+| `[A-Z][a-z]+[0-9]{2,}` | 16 ms | 248 ms | 21.6 ms | 260 ms |
+| `\b[A-Z]{4,}\b` | 16 ms | 250 ms | 19.5 ms | 1,590 ms |
+| `\w+` | 16 ms | 141 ms | 14.2 ms | 190 ms |
+| `(?i)th[a-z]+em\b` | 16 ms | 93 ms | 16.6 ms | 120 ms |
+
+ripgrep searches one file on one thread (and maps it); clever-rg reads it (13 GB/s, a copy)
+and searches it on every core. So a single large file with a pattern that costs CPU is
+where clever-rg wins by a wide margin, and a literal in a single file is about even (the
+read alone costs what ripgrep's whole search does). On cleverlang's own tree with its
+ignore files (2,948 files, 42 MB) ripgrep takes 30–40 ms on 18 threads and 90–100 ms on
+one; clever-rg's single-threaded walk and read is estimated at about 30 ms, so that case is
+expected near a tie, and trees of hundreds of MB in many files favour ripgrep.
+
+## Semantics: ripgrep's, line by line
+
+clever-rg answers what ripgrep 15.2.0 answers with its defaults (checked on probes, then by
+`tests/diff.py` against `rg` itself):
+
+- **Lines.** A match never contains a line terminator (`\n`), and anchors are per line:
+  `\s+`, `[^x]` and `\W` stop at `\n`; `^`, `$`, `\A`, `\z` match at line starts and ends. A
+  pattern that contains a literal newline is an error (exit 2), as in ripgrep.
+- **Regex.** clever-regex in Unicode mode without UTF-8 mode (flags 32: `regex::bytes` with
+  Unicode, which is what ripgrep uses), plus `(?m)` so `^` and `$` are line anchors in a
+  buffer. `-i` adds `(?i)` (simple case folding, like ripgrep); `-F` escapes the pattern;
+  `-w` is `\b{start-half}(?:P)\b{end-half}`.
+- **Whole-buffer search, per-line truth.** A file (or a batch of files, each ending in
+  `\n`) is searched as one haystack. Every match that ripgrep finds inside one line is also
+  a match of the buffer search (the only look-arounds are line anchors and word boundaries,
+  and `\n` is a non-word byte), so the leftmost buffer match starts no later than any line
+  match. Rule: take the line L holding the start of the buffer match; if the match holds no
+  `\n`, L matches; otherwise search L alone; then continue at the next line. Patterns whose
+  buffer meaning is narrower than the line meaning (`\A`, `\z`, a `(?-m)` group) are
+  searched line by line instead.
+- **Files.** Hidden files and directories (`.` names) are skipped; `.gitignore` (inside a git
+  repository: a `.git` in the directory or a parent), `.git/info/exclude`, the global
+  excludes file (`$XDG_CONFIG_HOME/git/ignore` or `~/.config/git/ignore`), `.ignore` and
+  `.rgignore` are respected, deeper files first and the last matching line of a file
+  winning; files in parent directories of the search root count too. Symbolic links are not
+  followed. Paths named on the command line are searched even when ignored.
+- **Binary files.** A file found by the walk that holds a NUL byte is skipped silently.
+  ripgrep reads 64 KiB buffers and stops at the first buffer holding a NUL: a NUL in the first
+  64 KiB gives the same result; when the first NUL comes later, ripgrep's answers for the
+  file depend on its buffers (it prints the matching lines before them, with a warning), and
+  clever-rg's differ (a documented difference).
+  A file larger than a batch is skipped from the window that holds its first NUL. A file
+  named on the command line is searched whole; if it holds a NUL and matches, clever-rg
+  prints `binary file matches (found "\0" byte around offset N)` (N the first NUL) instead
+  of lines, as ripgrep does; `-c` and `-l` count and list it normally.
+- **Output** (ripgrep's when stdout is not a terminal): `path:line`, with `-n`
+  `path:N:line`, the path left out when one file is searched; `-c` `path:count` (files
+  with no match left out), `-l` paths. A missing final newline is supplied. Paths are as
+  given (`dir/x`, `./x`), and without a path argument relative to `.` without the `./`.
+  Exit status 0 with a match, 1 without, 2 on an error.
+- **Order.** Files in byte order of names, depth first, so the output is deterministic and
+  equal to `rg --sort path`; ripgrep's default order depends on its threads.
+
+## Structure
+
+| file | what | |
+|---|---|---|
+| `src/opts.clv` | command line: `-i -F -c -l -n -w -j N --hidden --no-ignore`, paths | |
+| `src/lines.clv` | newline search and counting (word at a time), line bounds | `@noabort(strict)`, laws |
+| `src/binary.clv` | NUL detection in a range | `@noabort(strict)` |
+| `src/glob.clv` | gitignore globs compiled to a bit-parallel NFA (≤ 63 positions; a byte-array NFA beyond) | `@noabort(strict)`, laws |
+| `src/ignore.clv` | ignore files parsed into rules; a path's verdict (last match wins, negation, directory-only, anchoring) | `@noabort(strict)` |
+| `src/search.clv` | the task body: lines with a match in a byte range of a batch, line numbers | `@noabort(strict)` |
+| `src/walk.clv` | generated walker, one function per depth | |
+| `src/main.clv` | `main(io)`: options, the walk, batches, `par for`, output | |
+
+**Batches.** The main thread reads files into one batch buffer (each file followed by
+`\n` when it lacks one; file table: path, offset, length, whether it was named) until it
+holds 64 MiB or 4,096 files, then searches it: the batch is cut into T byte ranges at line
+starts (T = `-j`, default the cores, fewer for small batches), one `par for` task per range,
+each with its own workspace and output records (line start, line number relative to the
+range start, file). A task whose record space fills stops there and says where; the main
+thread finishes that range. Line numbers are fixed up by the main thread from each task's
+newline count. A file larger than the batch is read and searched in batch-sized windows
+that end at a line start.
+
+**Totality.** The cores take their inputs as `&Bytes` and write only into the buffers they
+are given; every loop has a measure, every index is checked or masked, so their exports
+carry `@noabort(strict)` and `clever checks` finds no trap site in them. `main` allocates
+and does I/O, so it is the one place that may trap (out of memory), as in every Clever
+program.
+
+## Proofs and tests
+
+`proof by bv` proves claims over fixed-width words, not loops, so the laws are about the
+word-level steps the loops are built from:
+
+- **Line counting:** the newline count of a word (a SWAR byte compare and a popcount)
+  equals the sum of its eight byte comparisons.
+- **Newline-boundary slicing:** the index of the last (first) newline of a word, from the
+  leading (trailing) zero count of its newline mask, holds a newline and no later (earlier)
+  byte does.
+- **Gitignore matching:** the NFA step (`(s << 1) & accept[c] | s & loop[c]`) is monotone,
+  a `*` state survives every byte but `/`, and a `?` or class position consumes exactly one
+  byte; the closure over empty-matching positions is idempotent.
+
+That the loops compose these steps correctly is tested, not proven: `tests/diff.py`
+compares clever-rg with `rg` line for line (sorted path order) over generated patterns and
+option sets on real and synthetic trees, including gitignore fixtures, binary files and
+Unicode text; the glob matcher is also checked against a reference implementation of
+gitignore matching on generated paths.
+
+## Not built
+
+`-o`, context lines (`-A/-B/-C`), multiline search, `-g` globs, type filters, encodings other
+than UTF-8 (ripgrep transcodes UTF-16 with a BOM), colours and headings (terminal output),
+`--sort` other than path, symlink following (`-L`), preprocessors, compressed files.
