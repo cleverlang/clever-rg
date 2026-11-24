@@ -1,0 +1,15 @@
+package rgcore
+
+// Exports for the C unit tests (tests/core): not used by clever-rg itself.
+
+@noabort(strict)
+export fun t_glob(pat: &Bytes, s: &Bytes): U64 = if (globMatch(pat, 0u64, pat.len, s, 0u64, s.len)) { 1u64 } else { 0u64 }
+
+@noabort(strict)
+export fun t_count_nl(s: &Bytes): U64 = countNl(s, 0u64, s.len)
+
+@noabort(strict)
+export fun t_next_nl(s: &Bytes, from: U64): U64 = nextNl(s, from, s.len)
+
+@noabort(strict)
+export fun t_line_start(s: &Bytes, p: U64): U64 = lineStartOf(s, 0u64, p)
