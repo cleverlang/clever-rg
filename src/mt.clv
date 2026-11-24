@@ -1,0 +1,1401 @@
+package rg
+
+import rgcore.{parseIgnore, verdict, K_GLOBAL, K_EXCLUDE, K_GITIGNORE, K_IGNORE, K_RGIGNORE, findByteIn, findLastByteIn, nextNl}
+
+// Multi-threaded directory traversal using `Fs.split()` + `scope { spawn }` + lock-free atomic
+// subtree work stealing (`Atomic<U64>`) + dynamic large-directory chunk splitting (`SlicePool`).
+//
+// Architecture:
+// 1. A fast 1–2 level breadth-first fan-out on the search root splits the tree into balanced
+//    independent subtrees (typically 40–100 subtrees in <0.5 ms).
+// 2. `rootFs` is split across `workers` tasks via `Fs.split()`. Each worker pulls subtree jobs
+//    via a single lock-free `nextJob.fetchAdd(1u64)` (zero queue mutex on normal directories!),
+//    enters its subtree root ONCE, and traverses the entire subtree with 1-component
+//    `fs.withUnder(nm)` calls (`walkSub64..walkSub1`) using reusable flat buffers and the
+//    `@noabort(strict)` `searchRange` core.
+// 3. Whenever any directory holds more than `SLICE_CHUNK` (128) entries (e.g., a large flat
+//    directory like `tests/cases` with 1,640 files), its remaining entry ranges are pushed into
+//    `SlicePool` (with the already-listed flat names + active ignore rules) so all idle/other
+//    workers immediately help search that directory in parallel without re-listing it.
+// 4. Matching file outputs are buffered locally per worker, merged ONCE into `ResultCollector`
+//    on worker exit, and emitted in exact component-wise byte order (matching `rg --sort path`
+//    byte for byte).
+
+const JOB_HDR: U64 = 32u64
+const SLICE_HDR: U64 = 40u64
+const SLICE_CHUNK: U64 = 128u64              // split flat dirs larger than 128 entries across workers
+const W_FBUF_INIT: U64 = 262144u64           // 256 KiB reusable worker file buffer
+
+// ---------------------------------------------------------------- dynamic slice pool (large flat dirs)
+
+// Only locked when a directory has > SLICE_CHUNK entries; zero lock traffic on normal trees.
+locked class SlicePool(
+  var sData: Buf<U8>,
+  var sOffs: Buf<U64>,
+  var sLens: Buf<U64>,
+  var sHead: U64
+) {
+  // Push a batch of packed slice blobs ([len:8][bytes]...) in ONE lock acquisition.
+  fun pushBatch(batch: &Bytes, count: U64) {
+    var pos = 0u64
+    var k = 0u64
+    while (k < count && pos + 8u64 <= batch.len) decreases (count - k) {
+      val ln = rd64(batch, pos)
+      pos = pos + 8u64
+      if (pos + ln <= batch.len) {
+        val off = sData.len
+        sData.append(batch.sub(pos, ln))
+        sOffs.push(off)
+        sLens.push(ln)
+      }
+      pos = pos + ln
+      k = k + 1u64
+    }
+  }
+
+  // Pop one slice blob into `dst`. Returns 1 if popped, 0 if empty.
+  fun pop(dst: &mut Buf<U8>): U64 {
+    if (sHead < sOffs.len) {
+      val off = sOffs[sHead]
+      val ln = sLens[sHead]
+      sHead = sHead + 1u64
+      dst.clear()
+      if (ln > 0u64) { dst.append(sData.sub(off, ln)) }
+      return 1u64
+    }
+    0u64
+  }
+}
+
+// ---------------------------------------------------------------- shared result collector
+
+locked class ResultCollector(
+  var keyData: Buf<U8>,
+  var outData: Buf<U8>,
+  var recMeta: Buf<U64>,
+  var errKeyData: Buf<U8>,
+  var errMsgData: Buf<U8>,
+  var errMeta: Buf<U64>,
+  var deep: U64,
+  var hasErr: U64,
+  var matched: U64
+) {
+  fun merge(
+    wKeys: &Bytes, wOuts: &Bytes, wMeta: &Buf<U64>,
+    wErrKeys: &Bytes, wErrMsgs: &Bytes, wErrMeta: &Buf<U64>,
+    wDeep: U64, wHasErr: U64, wMatched: U64
+  ) {
+    val kBase = keyData.len
+    val oBase = outData.len
+    if (wKeys.len > 0u64) { keyData.append(wKeys) }
+    if (wOuts.len > 0u64) { outData.append(wOuts) }
+    var i = 0u64
+    while (i + 3u64 < wMeta.len) decreases (wMeta.len - i) {
+      recMeta.push(kBase + wMeta[i])
+      recMeta.push(wMeta[i + 1u64])
+      recMeta.push(oBase + wMeta[i + 2u64])
+      recMeta.push(wMeta[i + 3u64])
+      i = i + 4u64
+    }
+    val ekBase = errKeyData.len
+    val emBase = errMsgData.len
+    if (wErrKeys.len > 0u64) { errKeyData.append(wErrKeys) }
+    if (wErrMsgs.len > 0u64) { errMsgData.append(wErrMsgs) }
+    var j = 0u64
+    while (j + 3u64 < wErrMeta.len) decreases (wErrMeta.len - j) {
+      errMeta.push(ekBase + wErrMeta[j])
+      errMeta.push(wErrMeta[j + 1u64])
+      errMeta.push(emBase + wErrMeta[j + 2u64])
+      errMeta.push(wErrMeta[j + 3u64])
+      j = j + 4u64
+    }
+    deep = deep + wDeep
+    if (wHasErr != 0u64) { hasErr = 1u64 }
+    if (wMatched != 0u64) { matched = 1u64 }
+  }
+
+  fun copyKeys(dst: &mut Buf<U8>) {
+    dst.clear()
+    if (keyData.len > 0u64) { dst.append(keyData) }
+  }
+
+  fun copyOuts(dst: &mut Buf<U8>) {
+    dst.clear()
+    if (outData.len > 0u64) { dst.append(outData) }
+  }
+
+  fun copyMeta(dst: &mut Buf<U64>) {
+    dst.clear()
+    for (i in 0u64 until recMeta.len) { dst.push(recMeta[i]) }
+  }
+
+  fun copyErrKeys(dst: &mut Buf<U8>) {
+    dst.clear()
+    if (errKeyData.len > 0u64) { dst.append(errKeyData) }
+  }
+
+  fun copyErrMsgs(dst: &mut Buf<U8>) {
+    dst.clear()
+    if (errMsgData.len > 0u64) { dst.append(errMsgData) }
+  }
+
+  fun copyErrMeta(dst: &mut Buf<U64>) {
+    dst.clear()
+    for (i in 0u64 until errMeta.len) { dst.push(errMeta[i]) }
+  }
+
+  fun getDeep(): U64 = deep
+  fun getHasErr(): U64 = hasErr
+  fun getMatched(): U64 = matched
+}
+
+// ---------------------------------------------------------------- local helpers
+
+fun rd32m(b: &Bytes, at: U64): U64 =
+  if (at <= b.len && b.len - at >= 4u64) { b.loadLe32(at).toU64() } else { 0u64 }
+
+fun pushLe32(b: &mut Buf<U8>, v: U64) {
+  b.push((v & 255u64).truncU8())
+  b.push(((v >> 8u64) & 255u64).truncU8())
+  b.push(((v >> 16u64) & 255u64).truncU8())
+  b.push(((v >> 24u64) & 255u64).truncU8())
+}
+
+fun pushLe64(b: &mut Buf<U8>, v: U64) {
+  pushLe32(b, v & 0xFFFFFFFFu64)
+  pushLe32(b, v >> 32u64)
+}
+
+fun appendNum(dst: &mut Buf<U8>, v: U64) {
+  var d = Bytes.zeros(20u64)
+  var k = 20u64
+  var x = v
+  while (k > 0u64) decreases (k) {
+    k = k - 1u64
+    d[k] = (48u64 + x % 10u64).truncU8()
+    x = x / 10u64
+    if (x == 0u64) { break }
+  }
+  dst.append(d.sub(k, 20u64 - k))
+}
+
+fun scanHasDirOnly(ig: &Bytes, from: U64, to: U64): Bool {
+  var r = from
+  var fuel = to -% from +% 1u64
+  while (r < to && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    if (r + 8u64 > ig.len) { return false }
+    val ln = rd32m(ig, r)
+    if (ln < 16u64) { return false }
+    val fl = rd32m(ig, r + 4u64)
+    if ((fl & 2u64) != 0u64) { return true }
+    r = r +% ln
+  }
+  false
+}
+
+fun hasDotSlice(b: &Bytes, start: U64, nlen: U64): Bool {
+  var i = 0u64
+  while (i < nlen) decreases (nlen - i) {
+    if (b[start + i] == 46u8) { return true }
+    i = i + 1u64
+  }
+  false
+}
+
+fun sliceEq(b: &Bytes, start: U64, nlen: U64, target: &Bytes): Bool {
+  if (nlen != target.len) { return false }
+  var i = 0u64
+  while (i < nlen) decreases (nlen - i) {
+    if (b[start + i] != target[i]) { return false }
+    i = i + 1u64
+  }
+  true
+}
+
+// Flat directory listing: packs all entry names into one `Bytes` + end offsets `Buf<U64>`
+// (2 allocations per directory instead of 1 per entry).
+fun listDirFlat(fs: &mut Fs, nameBuf: &mut Bytes): (Bytes, Buf<U64>) {
+  var flat = Bytes.withCapacity(512u64)
+  var ends = Buf<U64>.withCapacity(32u64)
+  var k = 0u64
+  while (k < 100000000u64) decreases (100000000u64 - k) {
+    val n = fs.entry(b".", k, nameBuf)
+    if (n == fsFail) { break }
+    k = k + 1u64
+    if (n > 0u64 && n <= nameBuf.len) {
+      flat.append(nameBuf.sub(0u64, n))
+      ends.push(flat.len)
+    }
+  }
+  (flat, ends)
+}
+
+fun hasNameFlat(flat: &Bytes, ends: &Buf<U64>, target: &Bytes): Bool {
+  var start = 0u64
+  var i = 0u64
+  while (i < ends.len) decreases (ends.len - i) {
+    val e = ends[i]
+    val ln = e - start
+    // names in byte order: past `.`-names nothing more to find
+    if (ln > 0u64 && flat[start] > 46u8) { return false }
+    if (sliceEq(flat, start, ln, target)) { return true }
+    start = e
+    i = i + 1u64
+  }
+  false
+}
+
+// ---------------------------------------------------------------- per-worker state & helpers
+
+// `stats` offsets:
+//   [0]: deep, [8]: hasErr, [16]: matched
+//   [48]: absLen, [56]: dispLen, [64]: relLen
+data WorkerBufs(
+  val ft: Buf<U8>,
+  val nameBuf: Buf<U8>,
+  val igScratch: Buf<U8>,
+  val absScratch: Buf<U8>,
+  val compsScratch: Buf<U8>,
+  val dispScratch: Buf<U8>,
+  val relScratch: Buf<U8>,
+  val fileOut: Buf<U8>,
+  val wKeys: Buf<U8>,
+  val wOuts: Buf<U8>,
+  val wMeta: Buf<U64>,
+  val wErrKeys: Buf<U8>,
+  val wErrMsgs: Buf<U8>,
+  val wErrMeta: Buf<U64>,
+  val stats: Buf<U8>
+)
+
+fun newWorkerBufs(): WorkerBufs {
+  WorkerBufs(
+    Bytes.zeros(FT_SIZE + 8u64),
+    Bytes.zeros(1024u64),
+    Bytes.zeros(IG_CAP),
+    Bytes.zeros(ABS_CAP + 64u64),
+    Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
+    Bytes.zeros(ABS_CAP + 64u64),
+    Bytes.zeros(ABS_CAP + 64u64),
+    Bytes.withCapacity(4096u64),
+    Bytes.withCapacity(16384u64),
+    Bytes.withCapacity(65536u64),
+    Buf<U64>.withCapacity(1024u64),
+    Bytes.withCapacity(256u64),
+    Bytes.withCapacity(512u64),
+    Buf<U64>.withCapacity(32u64),
+    Bytes.zeros(80u64)
+  )
+}
+
+fun workerLoadIgnore(fs: &mut Fs, igBuf: &mut Bytes, igLen: U64, name: &Bytes, depth: U64, kind: U64): U64 {
+  val sz = fs.fileSizeCode(name)
+  if (sz >= fsFail - 1u64 || sz == 0u64 || sz > 16777216u64) { return igLen }
+  val h = fs.open(name, 0u64)
+  if (h == 0u64) { return igLen }
+  var text = Bytes.zeros(sz)
+  var got = 0u64
+  while (got < sz) decreases (sz - got) {
+    val r = fs.read(h, text.sub(got, sz - got))
+    if (r == 0u64 || r == fsFail) { break }
+    got = got + r
+  }
+  fs.close(h)
+  parseIgnore(text.sub(0u64, got), igBuf, igLen, depth, kind)
+}
+
+fun workerEnterDirFlat(
+  fs: &mut Fs, flat: &Bytes, ends: &Buf<U64>, globalIg: &Bytes, wb: &mut WorkerBufs,
+  igLen0: U64, hasDirOnly0: Bool, depth: U64, repo0: Bool, noIgnore: Bool
+): (Bool, U64, Bool) {
+  if (noIgnore) { return (repo0, igLen0, hasDirOnly0) }
+  val git = hasNameFlat(flat, ends, b".git")
+  val repo = repo0 || git
+  var igLen = igLen0
+  if (git && !repo0) {
+    if (globalIg.len > 0u64) {
+      igLen = parseIgnore(globalIg, wb.igScratch, igLen, depth, K_GLOBAL)
+    }
+    igLen = workerLoadIgnore(fs, wb.igScratch, igLen, b".git/info/exclude", depth, K_EXCLUDE)
+  }
+  if (repo && hasNameFlat(flat, ends, b".gitignore")) {
+    igLen = workerLoadIgnore(fs, wb.igScratch, igLen, b".gitignore", depth, K_GITIGNORE)
+  }
+  if (hasNameFlat(flat, ends, b".ignore")) {
+    igLen = workerLoadIgnore(fs, wb.igScratch, igLen, b".ignore", depth, K_IGNORE)
+  }
+  if (hasNameFlat(flat, ends, b".rgignore")) {
+    igLen = workerLoadIgnore(fs, wb.igScratch, igLen, b".rgignore", depth, K_RGIGNORE)
+  }
+  val hasDirOnly = if (hasDirOnly0) { true }
+    else if (igLen > igLen0) { scanHasDirOnly(wb.igScratch, igLen0, igLen) }
+    else { false }
+  (repo, igLen, hasDirOnly)
+}
+
+fun workerDirProbe(fs: &mut Fs, wb: &mut WorkerBufs) {
+  if (fs.fileSizeCode(b"clever-rg-probe") == fsFail) {
+    val dl = rd64(wb.stats, 56u64)
+    val rl = rd64(wb.stats, 64u64)
+    var dmsg = Bytes()
+    if (dl == 0u64) { dmsg.push(46u8) }
+    else if (dl == 1u64) { dmsg.append(wb.dispScratch.sub(0u64, 1u64)) }
+    else { dmsg.append(wb.dispScratch.sub(0u64, dl - 1u64)) }
+    val rk = wb.relScratch.sub(0u64, rl).toBuf()
+    recordWorkerError(wb, rk, dmsg, b": cannot be read")
+  }
+}
+
+fun recordWorkerError(wb: &mut WorkerBufs, relKey: &Bytes, disp: &Bytes, why: &Bytes) {
+  val ko = wb.wErrKeys.len
+  wb.wErrKeys.append(relKey)
+  val mo = wb.wErrMsgs.len
+  wb.wErrMsgs.append(disp)
+  wb.wErrMsgs.append(why)
+  wb.wErrMeta.push(ko)
+  wb.wErrMeta.push(relKey.len)
+  wb.wErrMeta.push(mo)
+  wb.wErrMeta.push(disp.len + why.len)
+  wr64(wb.stats, 8u64, 1u64)
+}
+
+fun workerPushSub(
+  wb: &mut WorkerBufs, flat: &Bytes, start: U64, nlen: U64,
+  depth: U64, absLen: U64, dispLen: U64, relLen: U64
+) {
+  if (absLen + nlen + 1u64 <= ABS_CAP && depth < MAX_DEPTH) {
+    wb.absScratch.sub(absLen, nlen).copyFrom(flat.sub(start, nlen))
+    wb.absScratch[absLen + nlen] = 47u8
+    wb.compsScratch.storeLe32(depth * 8u64, absLen.truncU32())
+    wb.compsScratch.storeLe32(depth * 8u64 + 4u64, (absLen + nlen).truncU32())
+    wr64(wb.stats, 48u64, absLen + nlen + 1u64)
+  }
+  if (dispLen + nlen + 1u64 <= ABS_CAP) {
+    wb.dispScratch.sub(dispLen, nlen).copyFrom(flat.sub(start, nlen))
+    wb.dispScratch[dispLen + nlen] = 47u8
+    wr64(wb.stats, 56u64, dispLen + nlen + 1u64)
+  }
+  val extra = if (relLen > 0u64) { 1u64 } else { 0u64 }
+  if (relLen + extra + nlen <= ABS_CAP) {
+    if (relLen > 0u64) { wb.relScratch[relLen] = 47u8 }
+    wb.relScratch.sub(relLen + extra, nlen).copyFrom(flat.sub(start, nlen))
+    wr64(wb.stats, 64u64, relLen + extra + nlen)
+  }
+}
+
+fun workerPopSub(wb: &mut WorkerBufs, absLen: U64, dispLen: U64, relLen: U64) {
+  wr64(wb.stats, 48u64, absLen)
+  wr64(wb.stats, 56u64, dispLen)
+  wr64(wb.stats, 64u64, relLen)
+}
+
+// Split entries `SLICE_CHUNK .. ends.len` of a large flat directory into chunks of `SLICE_CHUNK`
+// entries and publish them to `SlicePool` in one lock acquisition. Returns `SLICE_CHUNK` so the
+// calling worker immediately processes entries `0 .. SLICE_CHUNK` locally.
+//
+// Packed slice blob layout (40-byte header + payloads):
+//   [0..4]:  relLen      [4..8]:  dispLen     [8..12]:  absLen      [12..16]: compsLen
+//   [16..20]: igLen      [20..24]: nEntries   [24..28]: namesBytes  [28..32]: reserved
+//   [32..40]: meta = depth(0..15) | relDepth(16..31) | repo(32) | hasDirOnly(33) | recurse(34)
+//   payload: rel, disp, abs, comps, ig, namesBytes, then nEntries * U32 rebased end offsets.
+fun pushLargeDirSlices(
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  flatNames: &Bytes, ends: &Buf<U64>, wb: &WorkerBufs,
+  depth: U64, relDepth: U64, repo: Bool, igLen: U64, hasDirOnly: Bool, recurse: Bool,
+  absLen: U64, dispLen: U64, relLen: U64
+): U64 {
+  val total = ends.len
+  if (total <= SLICE_CHUNK) { return total }
+  val compsLen = depth * 8u64
+  val meta = (depth & 0xFFFFu64) | ((relDepth & 0xFFFFu64) << 16u64) |
+    (if (repo) { 1u64 << 32u64 } else { 0u64 }) |
+    (if (hasDirOnly) { 1u64 << 33u64 } else { 0u64 }) |
+    (if (recurse) { 1u64 << 34u64 } else { 0u64 })
+  var batch = Bytes.withCapacity(32768u64)
+  var nChunks = 0u64
+  var pos = SLICE_CHUNK
+  while (pos < total) decreases (total - pos) {
+    val hi = if (pos + SLICE_CHUNK < total) { pos + SLICE_CHUNK } else { total }
+    val cnt = hi - pos
+    val bStart = ends[pos - 1u64]
+    val bEnd = ends[hi - 1u64]
+    val bLen = bEnd - bStart
+    val blobLen = SLICE_HDR + relLen + dispLen + absLen + compsLen + igLen + bLen + cnt * 4u64
+    pushLe64(batch, blobLen)
+    pushLe32(batch, relLen)
+    pushLe32(batch, dispLen)
+    pushLe32(batch, absLen)
+    pushLe32(batch, compsLen)
+    pushLe32(batch, igLen)
+    pushLe32(batch, cnt)
+    pushLe32(batch, bLen)
+    pushLe32(batch, 0u64)
+    pushLe64(batch, meta)
+    if (relLen > 0u64) { batch.append(wb.relScratch.sub(0u64, relLen)) }
+    if (dispLen > 0u64) { batch.append(wb.dispScratch.sub(0u64, dispLen)) }
+    if (absLen > 0u64) { batch.append(wb.absScratch.sub(0u64, absLen)) }
+    if (compsLen > 0u64) { batch.append(wb.compsScratch.sub(0u64, compsLen)) }
+    if (igLen > 0u64) { batch.append(wb.igScratch.sub(0u64, igLen)) }
+    if (bLen > 0u64) { batch.append(flatNames.sub(bStart, bLen)) }
+    var k = pos
+    while (k < hi) decreases (hi - k) {
+      pushLe32(batch, ends[k] - bStart)
+      k = k + 1u64
+    }
+    nChunks = nChunks + 1u64
+    pos = hi
+  }
+  // Increment inFlight BEFORE publishing so workers never observe inFlight == 0 prematurely.
+  val _if = inFlight.fetchAdd(nChunks)
+  sp.pushBatch(batch, nChunks)
+  val _hs = hasSlices.fetchAdd(nChunks)
+  SLICE_CHUNK
+}
+
+// Search a buffer range `fbuf[0, end)` (one regular walked file, guaranteed NUL-free and
+// ending in `\n`) and append formatted output to `wb.fileOut`.
+fun workerSearchBuf(
+  prog: &Bytes, lit: &Bytes, fbuf: &Bytes, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  end: U64, lineBase: U64, dispLen: U64, flat: &Bytes, start: U64, nlen: U64,
+  mode: U64, perLine: Bool, withName: Bool, isHuge: Bool
+): (U64, U64) {
+  wr64(wb.ft, 0u64, 0u64)
+  wr64(wb.ft, 8u64, end)
+  wr64(wb.ft, 16u64, 0u64)
+  wr64(wb.ft, 24u64, lineBase)
+  var lo = 0u64
+  var carry = 0u64
+  var totalNl = 0u64
+  var totalCount = 0u64
+  var anyMatch = 0u64
+  var round = 0u64
+  while (lo < end && round < 1000000u64) decreases (1000000u64 - round) {
+    round = round + 1u64
+    searchRange(prog, lit, fbuf, wb.ft, 1u64, lo, end, mode, perLine, rec, ws)
+    val n = rd64(rec, H_NREC)
+    val stop = rd64(rec, H_STOP)
+    if (mode == M_LINES_N) { totalNl = totalNl + rd64(rec, H_TOTALNL) }
+    if (n > 0u64) {
+      anyMatch = 1u64
+      if (mode == M_LIST) {
+        if (!isHuge) {
+          if (dispLen > 0u64) {
+            val dp = wb.dispScratch.sub(0u64, dispLen).toBuf()
+            wb.fileOut.append(dp)
+          }
+          wb.fileOut.append(flat.sub(start, nlen))
+          wb.fileOut.push(10u8)
+        }
+        return (1u64, totalNl)
+      } else if (mode == M_COUNT) {
+        for (r in 0u64 until n) {
+          totalCount = totalCount + rd64(rec, TASK_HDR + r * REC_SIZE + 8u64)
+        }
+      } else {
+        var dp = Bytes()
+        if (withName && dispLen > 0u64) { dp = wb.dispScratch.sub(0u64, dispLen).toBuf() }
+        for (r in 0u64 until n) {
+          val a = rd64(rec, TASK_HDR + r * REC_SIZE)
+          val b = rd64(rec, TASK_HDR + r * REC_SIZE + 8u64)
+          val le = nextNl(fbuf, a, end)
+          if (withName) {
+            if (dp.len > 0u64) { wb.fileOut.append(dp) }
+            wb.fileOut.append(flat.sub(start, nlen))
+            wb.fileOut.push(58u8)
+          }
+          if (mode == M_LINES_N) {
+            val num = if ((b & REL) != 0u64) { (b & ~REL) + 1u64 + carry + lineBase } else { b + lineBase }
+            appendNum(wb.fileOut, num)
+            wb.fileOut.push(58u8)
+          }
+          if (a <= le && le <= fbuf.len) {
+            wb.fileOut.append(fbuf.sub(a, le - a))
+          }
+          wb.fileOut.push(10u8)
+        }
+      }
+    }
+    if (mode == M_LINES_N) {
+      carry = if (rd64(rec, H_TAILIN) != 0u64) { rd64(rec, H_TAILNL) }
+        else { carry + rd64(rec, H_TOTALNL) }
+    }
+    if (stop >= end || stop <= lo) { break }
+    lo = stop
+  }
+  if (mode == M_COUNT) {
+    if (!isHuge && totalCount > 0u64) {
+      if (withName) {
+        if (dispLen > 0u64) {
+          val dp = wb.dispScratch.sub(0u64, dispLen).toBuf()
+          wb.fileOut.append(dp)
+        }
+        wb.fileOut.append(flat.sub(start, nlen))
+        wb.fileOut.push(58u8)
+      }
+      appendNum(wb.fileOut, totalCount)
+      wb.fileOut.push(10u8)
+    }
+    return (totalCount, totalNl)
+  }
+  (anyMatch, totalNl)
+}
+
+fun recordWorkerMatch(wb: &mut WorkerBufs, relLen: U64, flat: &Bytes, start: U64, nlen: U64) {
+  val ko = wb.wKeys.len
+  if (relLen > 0u64) {
+    val rp = wb.relScratch.sub(0u64, relLen).toBuf()
+    wb.wKeys.append(rp)
+    wb.wKeys.push(47u8)
+  }
+  wb.wKeys.append(flat.sub(start, nlen))
+  val klen = wb.wKeys.len - ko
+  val oo = wb.wOuts.len
+  val fo = wb.fileOut.share()
+  wb.wOuts.append(fo)
+  wb.wMeta.push(ko)
+  wb.wMeta.push(klen)
+  wb.wMeta.push(oo)
+  wb.wMeta.push(fo.len)
+  wr64(wb.stats, 16u64, 1u64)
+}
+
+// Read and search an already-opened regular walked file `h` (closes `h` before returning).
+fun workerReadAndSearch(
+  fs: &mut Fs, h: U64, prog: &Bytes, lit: &Bytes, fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  dispLen: U64, relLen: U64, flat: &Bytes, start: U64, nlen: U64,
+  mode: U64, perLine: Bool, withName: Bool
+) {
+  val r0 = fs.read(h, fbuf.sub(0u64, BIN_PROBE))
+  if (r0 == 0u64 || r0 == fsFail) {
+    fs.close(h)
+    return
+  }
+  if (findByteIn(fbuf, 0u64, r0, 0u8) < r0) {
+    fs.close(h)
+    return
+  }
+  var got = r0
+  var eof = r0 < BIN_PROBE
+  while (!eof && got < BATCH_CAP) decreases (BATCH_CAP - got) {
+    if (got + 64u64 >= fbuf.len) {
+      val target = if (fbuf.len * 2u64 <= BATCH_CAP + 64u64) { fbuf.len * 2u64 } else { BATCH_CAP + 64u64 }
+      if (target > fbuf.len) { fbuf.append(Bytes.zeros(target - fbuf.len)) }
+    }
+    val want = if (BATCH_CAP - got < fbuf.len - 64u64 - got) { BATCH_CAP - got } else { fbuf.len - 64u64 - got }
+    if (want == 0u64) { break }
+    val r = fs.read(h, fbuf.sub(got, want))
+    if (r == 0u64 || r == fsFail) {
+      eof = true
+      break
+    }
+    got = got + r
+    if (r < want) {
+      eof = true
+      break
+    }
+  }
+  if (eof) {
+    fs.close(h)
+    if (got > BIN_PROBE && findByteIn(fbuf, BIN_PROBE, got, 0u8) < got) { return }
+    var end = got
+    if (fbuf[end - 1u64] != 10u8) {
+      fbuf[end] = 10u8
+      end = end + 1u64
+    }
+    wb.fileOut.clear()
+    val (hit, _) = workerSearchBuf(prog, lit, fbuf, ws, rec, wb, end, 0u64, dispLen, flat, start, nlen, mode, perLine, withName, false)
+    if (hit > 0u64 && wb.fileOut.len > 0u64) {
+      recordWorkerMatch(wb, relLen, flat, start, nlen)
+    }
+    return
+  }
+  // Rare case: walked file >= 16 MiB (windowed search matching readHuge semantics)
+  if (got > BIN_PROBE && findByteIn(fbuf, BIN_PROBE, got, 0u8) < got) {
+    fs.close(h)
+    return
+  }
+  wb.fileOut.clear()
+  var fill = got
+  var lineBase = 0u64
+  var hugeTotal = 0u64
+  var anyLine = false
+  var guard = 0u64
+  while (guard < 1000000000u64) decreases (1000000000u64 - guard) {
+    guard = guard + 1u64
+    val cap = fbuf.len - 64u64
+    var weof = false
+    while (fill < cap) decreases (cap - fill) {
+      val r = fs.read(h, fbuf.sub(fill, cap - fill))
+      if (r == 0u64 || r == fsFail) {
+        weof = true
+        break
+      }
+      fill = fill + r
+    }
+    if (fill == 0u64) { break }
+    if (findByteIn(fbuf, 0u64, fill, 0u8) < fill) {
+      fs.close(h)
+      break
+    }
+    if (!weof && cap < MAX_LINE_BUF && findLastByteIn(fbuf, 0u64, fill, 10u8) >= fill) {
+      fbuf.append(Bytes.zeros(cap))
+    } else {
+      var pieceEnd = fill
+      if (!weof) {
+        val q = findLastByteIn(fbuf, 0u64, fill, 10u8)
+        if (q < fill) { pieceEnd = q + 1u64 }
+      }
+      var end = pieceEnd
+      if (weof && fbuf[end - 1u64] != 10u8 && end < fbuf.len) {
+        fbuf[end] = 10u8
+        end = end + 1u64
+      }
+      val rest = fill - pieceEnd
+      var keep = Bytes.zeros(rest)
+      if (rest > 0u64) { keep.copyFrom(fbuf.sub(pieceEnd, rest)) }
+      val (hit, wnl) = workerSearchBuf(prog, lit, fbuf, ws, rec, wb, end, lineBase, dispLen, flat, start, nlen, mode, perLine, withName, true)
+      if (mode == M_COUNT || mode == M_LIST) { hugeTotal = hugeTotal + hit }
+      else if (hit > 0u64) { anyLine = true }
+      lineBase = lineBase + wnl
+      if (rest > 0u64) { fbuf.sub(0u64, rest).copyFrom(keep) }
+      fill = rest
+      if (weof) {
+        fs.close(h)
+        break
+      }
+    }
+  }
+  if (hugeTotal > 0u64) {
+    if (mode == M_COUNT) {
+      if (withName) {
+        if (dispLen > 0u64) {
+          val dp = wb.dispScratch.sub(0u64, dispLen).toBuf()
+          wb.fileOut.append(dp)
+        }
+        wb.fileOut.append(flat.sub(start, nlen))
+        wb.fileOut.push(58u8)
+      }
+      appendNum(wb.fileOut, hugeTotal)
+      wb.fileOut.push(10u8)
+    } else if (mode == M_LIST) {
+      if (dispLen > 0u64) {
+        val dp = wb.dispScratch.sub(0u64, dispLen).toBuf()
+        wb.fileOut.append(dp)
+      }
+      wb.fileOut.append(flat.sub(start, nlen))
+      wb.fileOut.push(10u8)
+    }
+    anyLine = true
+  }
+  if (anyLine && wb.fileOut.len > 0u64) {
+    recordWorkerMatch(wb, relLen, flat, start, nlen)
+  }
+}
+
+fun workerHandleOpenFail(
+  fs: &mut Fs, flat: &Bytes, start: U64, nlen: U64,
+  wb: &mut WorkerBufs, dispLen: U64, relLen: U64
+) {
+  val sz = fs.fileSizeCode(flat.sub(start, nlen))
+  if (sz > 0u64 && sz < fsFail - 1u64) {
+    val why = pathProblem(fs, flat.sub(start, nlen), false)
+    if (why.len > 0u64) {
+      var rk = Bytes()
+      if (relLen > 0u64) {
+        rk.append(wb.relScratch.sub(0u64, relLen))
+        rk.push(47u8)
+      }
+      rk.append(flat.sub(start, nlen))
+      var dp = Bytes()
+      if (dispLen > 0u64) { dp.append(wb.dispScratch.sub(0u64, dispLen)) }
+      dp.append(flat.sub(start, nlen))
+      recordWorkerError(wb, rk, dp, why)
+    }
+  }
+}
+
+// Visit one entry `flat[start, start + nlen)` in the current directory `fs`:
+// returns K_DIR if the caller should recurse into it, else K_FILE / K_SKIP.
+fun workerVisitEntry(
+  fs: &mut Fs, flat: &Bytes, start: U64, nlen: U64,
+  prog: &Bytes, lit: &Bytes, fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  depth: U64, absLen: U64, dispLen: U64, relLen: U64, igLen: U64, hasDirOnly: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  if (nlen == 0u64) { return K_SKIP }
+  if (flat[start] == 46u8 && (opts & O_HIDDEN) == 0u64) { return K_SKIP }
+  val noIgnore = (opts & O_NOIGNORE) != 0u64
+  var dirOnlyCheck = false
+  if (!noIgnore && igLen > 0u64 && depth < MAX_DEPTH) {
+    if (absLen + nlen > ABS_CAP) { return K_SKIP }
+    wb.absScratch.sub(absLen, nlen).copyFrom(flat.sub(start, nlen))
+    wb.compsScratch.storeLe32(depth * 8u64, absLen.truncU32())
+    wb.compsScratch.storeLe32(depth * 8u64 + 4u64, (absLen + nlen).truncU32())
+    val vFile = verdict(wb.igScratch, 0u64, igLen, wb.absScratch, wb.compsScratch, depth + 1u64, false)
+    if (!hasDirOnly) {
+      if (vFile == 1u64) { return K_SKIP }
+    } else if (vFile == 1u64) {
+      if (!recurse) { return K_SKIP }
+      val vDir = verdict(wb.igScratch, 0u64, igLen, wb.absScratch, wb.compsScratch, depth + 1u64, true)
+      if (vDir == 1u64) { return K_SKIP }
+      dirOnlyCheck = true
+    }
+  }
+  if (dirOnlyCheck) {
+    return if (fs.isDir(flat.sub(start, nlen)) == 1u64) { K_DIR } else { K_SKIP }
+  }
+  if (!hasDotSlice(flat, start, nlen)) {
+    if (fs.isDir(flat.sub(start, nlen)) == 1u64) {
+      if (!recurse) { return K_SKIP }
+      if (!noIgnore && igLen > 0u64 && depth < MAX_DEPTH && hasDirOnly) {
+        if (verdict(wb.igScratch, 0u64, igLen, wb.absScratch, wb.compsScratch, depth + 1u64, true) == 1u64) {
+          return K_SKIP
+        }
+      }
+      return K_DIR
+    }
+    val h = fs.open(flat.sub(start, nlen), 0u64)
+    if (h != 0u64) {
+      workerReadAndSearch(fs, h, prog, lit, fbuf, ws, rec, wb, dispLen, relLen, flat, start, nlen, mode, perLine, withName)
+      return K_FILE
+    }
+    workerHandleOpenFail(fs, flat, start, nlen, wb, dispLen, relLen)
+    return K_SKIP
+  }
+  val h = fs.open(flat.sub(start, nlen), 0u64)
+  if (h != 0u64) {
+    workerReadAndSearch(fs, h, prog, lit, fbuf, ws, rec, wb, dispLen, relLen, flat, start, nlen, mode, perLine, withName)
+    return K_FILE
+  }
+  if (fs.isDir(flat.sub(start, nlen)) == 1u64) {
+    if (!recurse) { return K_SKIP }
+    if (!noIgnore && igLen > 0u64 && depth < MAX_DEPTH && hasDirOnly) {
+      if (verdict(wb.igScratch, 0u64, igLen, wb.absScratch, wb.compsScratch, depth + 1u64, true) == 1u64) {
+        return K_SKIP
+      }
+    }
+    return K_DIR
+  }
+  workerHandleOpenFail(fs, flat, start, nlen, wb, dispLen, relLen)
+  K_SKIP
+}
+
+// Process a pre-listed entry slice of a large flat directory inside its confined view `sub`.
+fun runSliceBody(
+  sub: &mut Fs, blob: &Bytes,
+  namesOff: U64, namesBytes: U64, endsOff: U64, nEntries: U64,
+  prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo: Bool, absLen: U64, dispLen: U64, relLen: U64,
+  igLen: U64, hasDirOnly: Bool, mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  var start = 0u64
+  var i = 0u64
+  while (i < nEntries) decreases (nEntries - i) {
+    val endPos = rd32m(blob, endsOff + i * 4u64)
+    val nlen = endPos - start
+    val absStart = namesOff + start
+    val kind = workerVisitEntry(sub, blob, absStart, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, blob, absStart, nlen, depth, absLen, dispLen, relLen)
+        val _ = sub.withUnder(blob.sub(absStart, nlen)) { child ->
+          walkSub63(child, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices,
+            depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true)
+        }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun runWorkerSlice(
+  wFs: &mut Fs, blob: &Bytes,
+  prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool
+) {
+  if (blob.len < SLICE_HDR) { return }
+  val relLen = rd32m(blob, 0u64)
+  val dispLen = rd32m(blob, 4u64)
+  val absLen = rd32m(blob, 8u64)
+  val compsLen = rd32m(blob, 12u64)
+  val igLen = rd32m(blob, 16u64)
+  val nEntries = rd32m(blob, 20u64)
+  val namesBytes = rd32m(blob, 24u64)
+  val meta = rd64(blob, 32u64)
+  val depth = meta & 0xFFFFu64
+  val relDepth = (meta >> 16u64) & 0xFFFFu64
+  val repo = ((meta >> 32u64) & 1u64) != 0u64
+  val hasDirOnly = ((meta >> 33u64) & 1u64) != 0u64
+  val recurse = ((meta >> 34u64) & 1u64) != 0u64
+
+  val relOff = SLICE_HDR
+  val dispOff = relOff + relLen
+  val absOff = dispOff + dispLen
+  val compsOff = absOff + absLen
+  val igOff = compsOff + compsLen
+  val namesOff = igOff + igLen
+  val endsOff = namesOff + namesBytes
+  if (endsOff + nEntries * 4u64 > blob.len) { return }
+
+  if (igLen > 0u64 && igLen <= wb.igScratch.len) { wb.igScratch.sub(0u64, igLen).copyFrom(blob.sub(igOff, igLen)) }
+  if (absLen > 0u64 && absLen <= ABS_CAP) { wb.absScratch.sub(0u64, absLen).copyFrom(blob.sub(absOff, absLen)) }
+  if (compsLen > 0u64 && compsLen <= MAX_DEPTH * 8u64) { wb.compsScratch.sub(0u64, compsLen).copyFrom(blob.sub(compsOff, compsLen)) }
+  if (dispLen > 0u64 && dispLen <= ABS_CAP) { wb.dispScratch.sub(0u64, dispLen).copyFrom(blob.sub(dispOff, dispLen)) }
+  if (relLen > 0u64 && relLen <= ABS_CAP) { wb.relScratch.sub(0u64, relLen).copyFrom(blob.sub(relOff, relLen)) }
+  wr64(wb.stats, 48u64, absLen)
+  wr64(wb.stats, 56u64, dispLen)
+  wr64(wb.stats, 64u64, relLen)
+
+  if (relLen == 0u64) {
+    val _ = runSliceBody(wFs, blob, namesOff, namesBytes, endsOff, nEntries,
+      prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices,
+      depth, relDepth, repo, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+  } else {
+    val _ = wFs.withUnder(blob.sub(relOff, relLen)) { sub ->
+      runSliceBody(sub, blob, namesOff, namesBytes, endsOff, nEntries,
+        prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices,
+        depth, relDepth, repo, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    }
+  }
+}
+
+// ---------------------------------------------------------------- static job packing & fan-out
+
+fun appendJob(
+  jobData: &mut Buf<U8>, jobOffs: &mut Buf<U64>, jobLens: &mut Buf<U64>,
+  rel: &Bytes, disp: &Bytes, abs: &Bytes, comps: &Bytes,
+  igId: U64, depth: U64, relDepth: U64, repo: Bool, recurse: Bool
+) {
+  val off = jobData.len
+  pushLe32(jobData, rel.len)
+  pushLe32(jobData, disp.len)
+  pushLe32(jobData, abs.len)
+  pushLe32(jobData, comps.len)
+  pushLe64(jobData, igId)
+  val meta = (depth & 0xFFFFu64) | ((relDepth & 0xFFFFu64) << 16u64) |
+    (if (repo) { 1u64 << 32u64 } else { 0u64 }) |
+    (if (recurse) { 1u64 << 33u64 } else { 0u64 })
+  pushLe64(jobData, meta)
+  if (rel.len > 0u64) { jobData.append(rel) }
+  if (disp.len > 0u64) { jobData.append(disp) }
+  if (abs.len > 0u64) { jobData.append(abs) }
+  if (comps.len > 0u64) { jobData.append(comps) }
+  jobOffs.push(off)
+  jobLens.push(jobData.len - off)
+}
+
+fun expandOneDir(
+  sub: &mut Fs, job: &Bytes,
+  cx: &mut Ctx, nameBuf: &mut Bytes,
+  igData: &mut Buf<U8>, igOffs: &mut Buf<U64>, igLens: &mut Buf<U64>, igFlags: &mut Buf<U64>,
+  finalData: &mut Buf<U8>, finalOffs: &mut Buf<U64>, finalLens: &mut Buf<U64>,
+  nextData: &mut Buf<U8>, nextOffs: &mut Buf<U64>, nextLens: &mut Buf<U64>,
+  opts: U64
+): U64 {
+  if (job.len < JOB_HDR) { return 0u64 }
+  val relLen = rd32m(job, 0u64)
+  val dispLen = rd32m(job, 4u64)
+  val absLen = rd32m(job, 8u64)
+  val compsLen = rd32m(job, 12u64)
+  val igId0 = rd64(job, 16u64)
+  val meta = rd64(job, 24u64)
+  val depth = meta & 0xFFFFu64
+  val relDepth = (meta >> 16u64) & 0xFFFFu64
+  val repo0 = ((meta >> 32u64) & 1u64) != 0u64
+
+  val relOff = JOB_HDR
+  val dispOff = relOff + relLen
+  val absOff = dispOff + dispLen
+  val compsOff = absOff + absLen
+  if (compsOff + compsLen > job.len) { return 0u64 }
+
+  val (flat, ends) = listDirFlat(sub, nameBuf)
+  if (ends.len == 0u64) {
+    if (sub.fileSizeCode(b"clever-rg-probe") == fsFail) {
+      var dmsg = Bytes()
+      if (dispLen == 0u64) { dmsg.push(46u8) }
+      else if (dispLen == 1u64) { dmsg.append(job.sub(dispOff, 1u64)) }
+      else { dmsg.append(job.sub(dispOff, dispLen - 1u64)) }
+      dmsg.append(b": cannot be read")
+      cx.errs.push(dmsg)
+      setReg(cx, R_ERR, 1u64)
+    }
+    return 0u64
+  }
+
+  val noIgnore = (opts & O_NOIGNORE) != 0u64
+  val showHidden = (opts & O_HIDDEN) != 0u64
+
+  var igLen = 0u64
+  var hasDirOnly = false
+  var curIgId = igId0
+  if (!noIgnore && igId0 < igOffs.len) {
+    val io = igOffs[igId0]
+    val il = igLens[igId0]
+    igLen = il
+    if (il > 0u64 && il <= cx.ig.len) { cx.ig.sub(0u64, il).copyFrom(igData.sub(io, il)) }
+    hasDirOnly = igFlags[igId0] != 0u64
+  }
+
+  var repo = repo0
+  if (!noIgnore) {
+    val git = hasNameFlat(flat, ends, b".git")
+    repo = repo0 || git
+    val igBefore = igLen
+    if (git && !repo0) {
+      if (cx.globalIg.len > 0u64) {
+        val g = cx.globalIg.share()
+        igLen = parseIgnore(g, cx.ig, igLen, depth, K_GLOBAL)
+      }
+      igLen = workerLoadIgnore(sub, cx.ig, igLen, b".git/info/exclude", depth, K_EXCLUDE)
+    }
+    if (repo && hasNameFlat(flat, ends, b".gitignore")) {
+      igLen = workerLoadIgnore(sub, cx.ig, igLen, b".gitignore", depth, K_GITIGNORE)
+    }
+    if (hasNameFlat(flat, ends, b".ignore")) {
+      igLen = workerLoadIgnore(sub, cx.ig, igLen, b".ignore", depth, K_IGNORE)
+    }
+    if (hasNameFlat(flat, ends, b".rgignore")) {
+      igLen = workerLoadIgnore(sub, cx.ig, igLen, b".rgignore", depth, K_RGIGNORE)
+    }
+    if (igLen > igBefore) {
+      if (!hasDirOnly && scanHasDirOnly(cx.ig, igBefore, igLen)) { hasDirOnly = true }
+      curIgId = igOffs.len
+      val o = igData.len
+      igData.append(cx.ig.sub(0u64, igLen))
+      igOffs.push(o)
+      igLens.push(igLen)
+      igFlags.push(if (hasDirOnly) { 1u64 } else { 0u64 })
+    }
+  }
+
+  if (absLen > 0u64 && absLen <= ABS_CAP) { cx.abs.sub(0u64, absLen).copyFrom(job.sub(absOff, absLen)) }
+  if (compsLen > 0u64 && compsLen <= MAX_DEPTH * 8u64) { cx.comps.sub(0u64, compsLen).copyFrom(job.sub(compsOff, compsLen)) }
+
+  var hasNonDir = false
+  var start = 0u64
+  var i = 0u64
+  while (i < ends.len) decreases (ends.len - i) {
+    val e = ends[i]
+    val nlen = e - start
+    i = i + 1u64
+    if (nlen > 0u64 && !(flat[start] == 46u8 && !showHidden)) {
+      var skip = false
+      if (!noIgnore && igLen > 0u64 && depth < MAX_DEPTH) {
+        if (absLen + nlen > ABS_CAP) {
+          skip = true
+        } else {
+          cx.abs.sub(absLen, nlen).copyFrom(flat.sub(start, nlen))
+          cx.comps.storeLe32(depth * 8u64, absLen.truncU32())
+          cx.comps.storeLe32(depth * 8u64 + 4u64, (absLen + nlen).truncU32())
+          if (!hasDirOnly) {
+            if (verdict(cx.ig, 0u64, igLen, cx.abs, cx.comps, depth + 1u64, false) == 1u64) { skip = true }
+          }
+        }
+      }
+      if (!skip) {
+        if (sub.isDir(flat.sub(start, nlen)) == 1u64) {
+          var dirIgn = false
+          if (!noIgnore && igLen > 0u64 && depth < MAX_DEPTH && hasDirOnly) {
+            if (verdict(cx.ig, 0u64, igLen, cx.abs, cx.comps, depth + 1u64, true) == 1u64) { dirIgn = true }
+          }
+          if (!dirIgn) {
+            if (relDepth + 1u64 >= 64u64) {
+              setReg(cx, R_DEEP, reg(cx, R_DEEP) + 1u64)
+            } else {
+              var cRel = Bytes()
+              if (relLen > 0u64) {
+                cRel.append(job.sub(relOff, relLen))
+                cRel.push(47u8)
+              }
+              cRel.append(flat.sub(start, nlen))
+              var cDisp = Bytes()
+              if (dispLen > 0u64) { cDisp.append(job.sub(dispOff, dispLen)) }
+              if (dispLen + nlen + 1u64 <= ABS_CAP) {
+                cDisp.append(flat.sub(start, nlen))
+                cDisp.push(47u8)
+              }
+              var cAbs = Bytes()
+              if (absLen > 0u64) { cAbs.append(job.sub(absOff, absLen)) }
+              var cComps = Bytes()
+              if (compsLen > 0u64) { cComps.append(job.sub(compsOff, compsLen)) }
+              if (absLen + nlen + 1u64 <= ABS_CAP && depth < MAX_DEPTH) {
+                cAbs.append(flat.sub(start, nlen))
+                cAbs.push(47u8)
+                pushLe32(cComps, absLen)
+                pushLe32(cComps, absLen + nlen)
+              }
+              appendJob(nextData, nextOffs, nextLens, cRel, cDisp, cAbs, cComps,
+                curIgId, depth + 1u64, relDepth + 1u64, repo, true)
+            }
+          }
+        } else {
+          hasNonDir = true
+        }
+      }
+    }
+    start = e
+  }
+
+  if (hasNonDir) {
+    appendJob(finalData, finalOffs, finalLens,
+      job.sub(relOff, relLen), job.sub(dispOff, dispLen),
+      job.sub(absOff, absLen), job.sub(compsOff, compsLen),
+      igId0, depth, relDepth, repo0, false)
+  }
+  0u64
+}
+
+// ---------------------------------------------------------------- lock-free worker task
+
+fun runWorkerJob(
+  wFs: &mut Fs, job: &Bytes,
+  igData: &Bytes, igOffs: &Buf<U64>, igLens: &Buf<U64>, igFlags: &Buf<U64>,
+  prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool
+) {
+  if (job.len < JOB_HDR) { return }
+  val relLen = rd32m(job, 0u64)
+  val dispLen = rd32m(job, 4u64)
+  val absLen = rd32m(job, 8u64)
+  val compsLen = rd32m(job, 12u64)
+  val igId = rd64(job, 16u64)
+  val meta = rd64(job, 24u64)
+  val depth = meta & 0xFFFFu64
+  val relDepth = (meta >> 16u64) & 0xFFFFu64
+  val repo = ((meta >> 32u64) & 1u64) != 0u64
+  val recurse = ((meta >> 33u64) & 1u64) != 0u64
+
+  val relOff = JOB_HDR
+  val dispOff = relOff + relLen
+  val absOff = dispOff + dispLen
+  val compsOff = absOff + absLen
+  if (compsOff + compsLen > job.len) { return }
+
+  var igLen = 0u64
+  var hasDirOnly = false
+  if ((opts & O_NOIGNORE) == 0u64 && igId < igOffs.len) {
+    val io = igOffs[igId]
+    val il = igLens[igId]
+    igLen = il
+    if (il > 0u64 && il <= wb.igScratch.len) { wb.igScratch.sub(0u64, il).copyFrom(igData.sub(io, il)) }
+    hasDirOnly = igFlags[igId] != 0u64
+  }
+  if (absLen > 0u64 && absLen <= ABS_CAP) { wb.absScratch.sub(0u64, absLen).copyFrom(job.sub(absOff, absLen)) }
+  if (compsLen > 0u64 && compsLen <= MAX_DEPTH * 8u64) { wb.compsScratch.sub(0u64, compsLen).copyFrom(job.sub(compsOff, compsLen)) }
+  if (dispLen > 0u64 && dispLen <= ABS_CAP) { wb.dispScratch.sub(0u64, dispLen).copyFrom(job.sub(dispOff, dispLen)) }
+  if (relLen > 0u64 && relLen <= ABS_CAP) { wb.relScratch.sub(0u64, relLen).copyFrom(job.sub(relOff, relLen)) }
+  wr64(wb.stats, 48u64, absLen)
+  wr64(wb.stats, 56u64, dispLen)
+  wr64(wb.stats, 64u64, relLen)
+
+  if (relLen == 0u64) {
+    val _ = walkSub64(wFs, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth, relDepth, repo, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+  } else {
+    val _ = wFs.withUnder(job.sub(relOff, relLen)) { sub ->
+      walkSub64(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth, relDepth, repo, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    }
+  }
+}
+
+suspend fun walkWorker(
+  wFs0: Fs, nextJob: &Atomic<U64>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>, nJobs: U64,
+  jobData: &Bytes, jobOffs: &Buf<U64>, jobLens: &Buf<U64>,
+  igData: &Bytes, igOffs: &Buf<U64>, igLens: &Buf<U64>, igFlags: &Buf<U64>,
+  sp: &Locked<SlicePool>, res: &Locked<ResultCollector>,
+  prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool
+) {
+  var wFs = wFs0
+  val wsLen = if (lit.len > 0u64) { WS_CHUNK } else { WS_LIT }
+  var fbuf = Bytes.zeros(W_FBUF_INIT + 64u64)
+  var ws = Bytes.zeros(wsLen)
+  var rec = Bytes.zeros(TASK_BYTES)
+  var wb = newWorkerBufs()
+  var sliceBuf = Bytes.withCapacity(4096u64)
+  while (true) {
+    // Prioritize published large-directory slices if any are waiting, else grab next static subtree job.
+    var didWork = false
+    if (hasSlices.load() > 0u64) {
+      if (sp.pop(sliceBuf) != 0u64) {
+        val _hs = hasSlices.fetchSub(1u64)
+        runWorkerSlice(wFs, sliceBuf, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, mode, opts, perLine, withName)
+        val _if = inFlight.fetchSub(1u64)
+        didWork = true
+      }
+    }
+    if (!didWork) {
+      val idx = nextJob.fetchAdd(1u64)
+      if (idx < nJobs) {
+        // Alternate from both ends of the sorted job list so large subtrees near either end
+        // (e.g. `tests/cases` or `Clever/...`) start immediately and avoid tail stragglers.
+        val slot = if ((idx & 1u64) == 0u64) { idx >> 1u64 } else { nJobs - 1u64 - (idx >> 1u64) }
+        val off = jobOffs[slot]
+        val ln = jobLens[slot]
+        runWorkerJob(wFs, jobData.sub(off, ln), igData, igOffs, igLens, igFlags,
+          prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, mode, opts, perLine, withName)
+        val _if2 = inFlight.fetchSub(1u64)
+      } else {
+        var ready = false
+        for (s in 0u64 until 256u64) {
+          if (hasSlices.load() > 0u64) { ready = true; break }
+          if (inFlight.load() == 0u64) { break }
+        }
+        if (!ready) {
+          if (inFlight.load() == 0u64) { break }
+          clvWaitTimer(0u64)
+        }
+      }
+    }
+  }
+  res.merge(wb.wKeys, wb.wOuts, wb.wMeta, wb.wErrKeys, wb.wErrMsgs, wb.wErrMeta,
+    rd64(wb.stats, 0u64), rd64(wb.stats, 8u64), rd64(wb.stats, 16u64))
+}
+
+// ---------------------------------------------------------------- deterministic path-order sorting
+
+fun cmpPathKey(keys: &Bytes, aOff: U64, aLen: U64, bOff: U64, bLen: U64): I64 {
+  val m = if (aLen < bLen) { aLen } else { bLen }
+  var i = 0u64
+  while (i < m) decreases (m - i) {
+    val ca0 = keys[aOff + i]
+    val cb0 = keys[bOff + i]
+    if (ca0 != cb0) {
+      val ca = if (ca0 == 47u8) { 0u8 } else { ca0 }
+      val cb = if (cb0 == 47u8) { 0u8 } else { cb0 }
+      return if (ca < cb) { -1i64 } else { 1i64 }
+    }
+    i = i + 1u64
+  }
+  if (aLen < bLen) { -1i64 } else if (aLen > bLen) { 1i64 } else { 0i64 }
+}
+
+fun cmpEntry(keys: &Bytes, meta: &Buf<U64>, ia: U64, ib: U64): I64 {
+  val ao = meta[ia * 4u64]
+  val al = meta[ia * 4u64 + 1u64]
+  val bo = meta[ib * 4u64]
+  val bl = meta[ib * 4u64 + 1u64]
+  cmpPathKey(keys, ao, al, bo, bl)
+}
+
+fun sortIndices(keys: &Bytes, meta: &Buf<U64>, order: &mut Buf<U64>) {
+  val n = order.len
+  if (n <= 1u64) { return }
+  var start = n / 2u64
+  while (start > 0u64) decreases (start) {
+    start = start - 1u64
+    var root = start
+    var fuel = n
+    while (root * 2u64 + 1u64 < n && fuel > 0u64) decreases (fuel) {
+      fuel = fuel - 1u64
+      val child = root * 2u64 + 1u64
+      var swapIdx = root
+      if (cmpEntry(keys, meta, order[swapIdx], order[child]) < 0i64) { swapIdx = child }
+      if (child + 1u64 < n && cmpEntry(keys, meta, order[swapIdx], order[child + 1u64]) < 0i64) {
+        swapIdx = child + 1u64
+      }
+      if (swapIdx == root) { break }
+      val tmp = order[root]
+      order[root] = order[swapIdx]
+      order[swapIdx] = tmp
+      root = swapIdx
+    }
+  }
+  var end = n - 1u64
+  while (end > 0u64) decreases (end) {
+    val tmp = order[end]
+    order[end] = order[0u64]
+    order[0u64] = tmp
+    var root = 0u64
+    var fuel = end
+    while (root * 2u64 + 1u64 < end && fuel > 0u64) decreases (fuel) {
+      fuel = fuel - 1u64
+      val child = root * 2u64 + 1u64
+      var swapIdx = root
+      if (cmpEntry(keys, meta, order[swapIdx], order[child]) < 0i64) { swapIdx = child }
+      if (child + 1u64 < end && cmpEntry(keys, meta, order[swapIdx], order[child + 1u64]) < 0i64) {
+        swapIdx = child + 1u64
+      }
+      if (swapIdx == root) { break }
+      val t2 = order[root]
+      order[root] = order[swapIdx]
+      order[swapIdx] = t2
+      root = swapIdx
+    }
+    end = end - 1u64
+  }
+}
+
+// ---------------------------------------------------------------- parallel entry point
+
+suspend fun walkParallel(
+  rootFs0: Fs, out: &mut Out, cx: &mut Ctx, ob: &mut Bytes,
+  rootDepth: U64, rootRepo: Bool, workers: U64
+) {
+  var rootFs = rootFs0
+  val mode = reg(cx, R_MODE)
+  val opts = reg(cx, R_OPTS)
+  val perLine = (opts & O_PERLINE) != 0u64
+  val withName = (opts & O_NAME) != 0u64
+
+  // Build initial ignore table and fan out the top 1–2 levels into independent subtree jobs
+  var igData = Bytes.withCapacity(8192u64)
+  var igOffs = Buf<U64>.withCapacity(32u64)
+  var igLens = Buf<U64>.withCapacity(32u64)
+  var igFlags = Buf<U64>.withCapacity(32u64)
+
+  val igEnd0 = reg(cx, R_IGEND)
+  val hdo0 = if (igEnd0 > 0u64 && scanHasDirOnly(cx.ig, 0u64, igEnd0)) { 1u64 } else { 0u64 }
+  if (igEnd0 > 0u64) { igData.append(cx.ig.sub(0u64, igEnd0)) }
+  igOffs.push(0u64)
+  igLens.push(igEnd0)
+  igFlags.push(hdo0)
+
+  var frontData = Bytes.withCapacity(8192u64)
+  var frontOffs = Buf<U64>.withCapacity(128u64)
+  var frontLens = Buf<U64>.withCapacity(128u64)
+  val dispLen0 = reg(cx, R_DISPLEN)
+  val absLen0 = reg(cx, R_ABSLEN)
+  val compsLen0 = rootDepth * 8u64
+  appendJob(frontData, frontOffs, frontLens, Bytes(), cx.disp.sub(0u64, dispLen0),
+    cx.abs.sub(0u64, absLen0), cx.comps.sub(0u64, compsLen0), 0u64, rootDepth, 0u64, rootRepo, true)
+
+  var finalData = Bytes.withCapacity(32768u64)
+  var finalOffs = Buf<U64>.withCapacity(256u64)
+  var finalLens = Buf<U64>.withCapacity(256u64)
+  var nameBuf = Bytes.zeros(1024u64)
+
+  val targetJobs = workers * 4u64
+  var pass = 0u64
+  while (pass < 2u64 && frontOffs.len > 0u64 && frontOffs.len < targetJobs) {
+    var nextData = Bytes.withCapacity(16384u64)
+    var nextOffs = Buf<U64>.withCapacity(128u64)
+    var nextLens = Buf<U64>.withCapacity(128u64)
+    var j = 0u64
+    while (j < frontOffs.len) {
+      val jo = frontOffs[j]
+      val jl = frontLens[j]
+      val relLen = rd32m(frontData, jo)
+      if (relLen == 0u64) {
+        val _ = expandOneDir(rootFs, frontData.sub(jo, jl), cx, nameBuf,
+          igData, igOffs, igLens, igFlags, finalData, finalOffs, finalLens, nextData, nextOffs, nextLens, opts)
+      } else {
+        val _ = rootFs.withUnder(frontData.sub(jo + JOB_HDR, relLen)) { sub ->
+          expandOneDir(sub, frontData.sub(jo, jl), cx, nameBuf,
+            igData, igOffs, igLens, igFlags, finalData, finalOffs, finalLens, nextData, nextOffs, nextLens, opts)
+        }
+      }
+      j = j + 1u64
+    }
+    frontData = nextData
+    frontOffs = nextOffs
+    frontLens = nextLens
+    pass = pass + 1u64
+  }
+
+  // Append remaining frontier subtrees (recurse=true) to final job list
+  var fi = 0u64
+  while (fi < frontOffs.len) {
+    val jo = frontOffs[fi]
+    val jl = frontLens[fi]
+    val off = finalData.len
+    finalData.append(frontData.sub(jo, jl))
+    finalOffs.push(off)
+    finalLens.push(jl)
+    fi = fi + 1u64
+  }
+
+  val nJobs = finalOffs.len
+  if (nJobs == 0u64) { return }
+
+  // Even a single job (e.g. a single huge flat directory) may split into SLICE_CHUNK slices,
+  // so spawn full `workers` unless the root is a single tiny leaf (nJobs == 1 & pass == 0).
+  val actualWorkers = workers
+  val nextJob = Atomic<U64>(0u64)
+  val inFlight = Atomic<U64>(nJobs)
+  val hasSlices = Atomic<U64>(0u64)
+  val sp = SlicePool(
+    Bytes.withCapacity(16384u64), Buf<U64>.withCapacity(64u64), Buf<U64>.withCapacity(64u64), 0u64
+  ).share()
+  val res = ResultCollector(
+    Bytes.withCapacity(65536u64), Bytes.withCapacity(262144u64), Buf<U64>.withCapacity(4096u64),
+    Bytes.withCapacity(256u64), Bytes.withCapacity(512u64), Buf<U64>.withCapacity(32u64),
+    0u64, 0u64, 0u64
+  ).share()
+
+  val prog = cx.prog.share()
+  val lit = cx.lit.share()
+  val globalIg = cx.globalIg.share()
+
+  var remFs = rootFs
+  scope {
+    var w = 0u64
+    while (w < actualWorkers) {
+      val (wFs, nextFs) = remFs.split()
+      remFs = nextFs
+      spawn {
+        walkWorker(wFs, nextJob, inFlight, hasSlices, nJobs, finalData, finalOffs, finalLens,
+          igData, igOffs, igLens, igFlags, sp, res, prog, lit, globalIg, mode, opts, perLine, withName)
+      }
+      w = w + 1u64
+    }
+  }
+
+  // Emit all matching file outputs in exact component-wise path order
+  var keys = Bytes()
+  var outs = Bytes()
+  var meta = Buf<U64>()
+  res.copyKeys(keys)
+  res.copyOuts(outs)
+  res.copyMeta(meta)
+  val nRecs = meta.len / 4u64
+  if (nRecs > 0u64) {
+    var order = Buf<U64>.withCapacity(nRecs)
+    for (i in 0u64 until nRecs) { order.push(i) }
+    sortIndices(keys, meta, order)
+    for (i in 0u64 until nRecs) {
+      val idx = order[i]
+      val oOff = meta[idx * 4u64 + 2u64]
+      val oLen = meta[idx * 4u64 + 3u64]
+      emitRange(out, ob, outs, oOff, oLen)
+    }
+  }
+
+  // Merge sorted errors, deep-directory count, and match/error flags
+  var eKeys = Bytes()
+  var eMsgs = Bytes()
+  var eMeta = Buf<U64>()
+  res.copyErrKeys(eKeys)
+  res.copyErrMsgs(eMsgs)
+  res.copyErrMeta(eMeta)
+  val nErrs = eMeta.len / 4u64
+  if (nErrs > 0u64) {
+    var eOrder = Buf<U64>.withCapacity(nErrs)
+    for (i in 0u64 until nErrs) { eOrder.push(i) }
+    sortIndices(eKeys, eMeta, eOrder)
+    for (i in 0u64 until nErrs) {
+      val idx = eOrder[i]
+      val mOff = eMeta[idx * 4u64 + 2u64]
+      val mLen = eMeta[idx * 4u64 + 3u64]
+      var msg = Bytes.zeros(mLen)
+      msg.copyFrom(eMsgs.sub(mOff, mLen))
+      cx.errs.push(msg)
+    }
+  }
+  val deep = res.getDeep()
+  if (deep > 0u64) { setReg(cx, R_DEEP, reg(cx, R_DEEP) + deep) }
+  if (res.getHasErr() != 0u64) { setReg(cx, R_ERR, 1u64) }
+  if (res.getMatched() != 0u64) { setReg(cx, R_MATCHED, 1u64) }
+}

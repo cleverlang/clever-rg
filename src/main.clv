@@ -543,6 +543,26 @@ fun enterDir(fs: &mut Fs, cx: &mut Ctx, names: &Buf<Bytes>, depth: U64, repo0: B
   repo
 }
 
+// Ancestor directory entered during descent to a search root: probes only `.git`, `.gitignore`,
+// `.ignore`, and `.rgignore` directly without listing all entries of `/` / `~` / `/tmp`.
+fun enterDirProbe(fs: &mut Fs, cx: &mut Ctx, depth: U64, repo0: Bool): Bool {
+  if (opt(cx, O_NOIGNORE)) { return repo0 }
+  val git = fs.isDir(b".git") == 1u64 || fs.fileSizeCode(b".git") < fsFail - 1u64
+  val repo = repo0 || git
+  if (git && !repo0) {
+    if (cx.globalIg.len > 0u64) {
+      val g = cx.globalIg.share()
+      val e = parseIgnore(g, cx.ig, reg(cx, R_IGEND), depth, K_GLOBAL)
+      setReg(cx, R_IGEND, e)
+    }
+    loadIgnore(fs, cx, b".git/info/exclude", depth, K_EXCLUDE)
+  }
+  if (repo) { loadIgnore(fs, cx, b".gitignore", depth, K_GITIGNORE) }
+  loadIgnore(fs, cx, b".ignore", depth, K_IGNORE)
+  loadIgnore(fs, cx, b".rgignore", depth, K_RGIGNORE)
+  repo
+}
+
 fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64, kind: U64) {
   val sz = fs.fileSizeCode(name)
   if (sz >= fsFail - 1u64 || sz == 0u64 || sz > 16777216u64) { return }
@@ -975,8 +995,9 @@ fun parseNum(b: &Bytes): U64 {
 }
 
 @limits(heap = 8192 MiB)
-partial fun main(io: Io): U8 {
-  val (out, err, inp, fs, clock, rng, net, args) = io
+suspend fun main(io: Io): U8 {
+  val (out, err, inp, fs0, clock, rng, net, args) = io
+  var fs = fs0
   var ci = false
   var fixed = false
   var word = false
@@ -984,6 +1005,7 @@ partial fun main(io: Io): U8 {
   var lineNo = false
   var forceName = 0u64          // 1: -H, 2: --no-filename
   var tasks = 24u64
+  var explicitTasks = false
   var opts = 0u64
   var pattern = Bytes()
   var havePat = false
@@ -991,7 +1013,10 @@ partial fun main(io: Io): U8 {
   val envThreads = args.env(b"CLEVER_THREADS") ?: Bytes()
   if (envThreads.len > 0u64) {
     val t = parseNum(envThreads)
-    if (t > 0u64) { tasks = t }
+    if (t > 0u64) {
+      tasks = t
+      explicitTasks = true
+    }
   }
   var count = false
   var list = false
@@ -1017,7 +1042,10 @@ partial fun main(io: Io): U8 {
         if (i >= args.len()) { usage(err); return 2u8 }
         val t = parseNum(args.bytes(i))
         i = i + 1u64
-        if (t > 0u64) { tasks = t }
+        if (t > 0u64) {
+          tasks = t
+          explicitTasks = true
+        }
       } else if (a == b"-e" || a == b"--regexp") {
         if (i >= args.len()) { usage(err); return 2u8 }
         pattern = args.bytes(i)
@@ -1039,7 +1067,10 @@ partial fun main(io: Io): U8 {
           else if (c == 72u8) { forceName = 1u64 }
           else if (c == 106u8) {
             val t = parseNum(a.sub(k, a.len - k))
-            if (t > 0u64) { tasks = t }
+            if (t > 0u64) {
+              tasks = t
+              explicitTasks = true
+            }
             k = a.len
           } else {
             usage(err)
@@ -1145,27 +1176,33 @@ partial fun main(io: Io): U8 {
   }
   val noPath = paths.len == 0u64
   if (noPath) { paths.push(b".") }
-  var wsa = Bytes.zeros(WS_CHUNK * tasks)
-  var oba = Bytes.zeros(TASK_BYTES * tasks)
-  var ob = Bytes.zeros(OBUF_CAP + 8u64)
-  var cx = Ctx(prog, lit, Bytes.zeros(BATCH_CAP + 64u64), Bytes.zeros(MAX_FILES * FT_SIZE + 64u64), Buf<Bytes>(),
-    Bytes.zeros(IG_CAP), Bytes.zeros(ABS_CAP + 64u64), Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
-    Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64), Bytes.zeros(MAX_FILES * 8u64 + 64u64), Buf<Bytes>())
-  setReg(cx, R_MODE, mode)
-  setReg(cx, R_TASKS, tasks)
   // file names: several paths or a directory, unless -H / --no-filename say
   var anyDir = false
+  var anyFile = false
   for (k in 0u64 until paths.len) {
     val p = paths[k].share()
     val cs = pathComps(fullPath(p, cwd, atSlash))
     val fp = joinComps(cs, 0u64)
     if (p.len > 0u64 && p[0] == 47u8 && !atSlash) { }
     else if (cs.len == 0u64 || fs.isDir(fp) == 1u64) { anyDir = true }
+    else { anyFile = true }
   }
+  val needBatch = anyFile || tasks <= 1u64
+  var wsa = if (needBatch) { Bytes.zeros(WS_CHUNK * tasks) } else { Bytes() }
+  var oba = if (needBatch) { Bytes.zeros(TASK_BYTES * tasks) } else { Bytes() }
+  var ob = Bytes.zeros(OBUF_CAP + 8u64)
+  var cx = Ctx(prog, lit, if (needBatch) { Bytes.zeros(BATCH_CAP + 64u64) } else { Bytes() },
+    if (needBatch) { Bytes.zeros(MAX_FILES * FT_SIZE + 64u64) } else { Bytes() }, Buf<Bytes>(),
+    Bytes.zeros(IG_CAP), Bytes.zeros(ABS_CAP + 64u64), Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
+    Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64),
+    if (needBatch) { Bytes.zeros(MAX_FILES * 8u64 + 64u64) } else { Bytes() }, Buf<Bytes>())
+  setReg(cx, R_MODE, mode)
+  setReg(cx, R_TASKS, tasks)
   var withName = paths.len > 1u64 || anyDir
   if (forceName == 1u64) { withName = true } else if (forceName == 2u64) { withName = false }
   if (withName) { opts = opts | O_NAME }
   setReg(cx, R_OPTS, opts)
+  val mtWorkers = if (!explicitTasks) { 6u64 } else if (tasks > 16u64) { 16u64 } else { tasks }
   for (k in 0u64 until paths.len) {
     val p = paths[k].share()
     // the path from the root of the view
@@ -1180,6 +1217,7 @@ partial fun main(io: Io): U8 {
       val fp = joinComps(cs, 0u64)
       val isDirArg = cs.len == 0u64 || fs.isDir(fp) == 1u64
       if (isDirArg) {
+        if (needBatch) { flushBatch(out, cx, wsa, oba, ob) }
         // the display prefix: as given, then `/` (nothing for the implicit `.`)
         var dp = Bytes()
         if (!noPath) {
@@ -1193,7 +1231,34 @@ partial fun main(io: Io): U8 {
         cx.tgt.clear()
         for (c in 0u64 until cs.len) { cx.tgt.push(cs[c].share()) }
         setReg(cx, R_NTARGET, cx.tgt.len)
-        val r = descend64(fs, out, cx, wsa, oba, ob, 0u64, false)
+        if (tasks <= 1u64) {
+          val r = descend64(fs, out, cx, wsa, oba, ob, 0u64, false)
+          flushBatch(out, cx, wsa, oba, ob)
+        } else {
+          // Split Fs so main retains root view for subsequent path arguments, then descend
+          // component-by-component to load ancestor ignore files before parallel traversal.
+          val (fsDir0, fsRest) = fs.split()
+          fs = fsRest
+          var curFs = fsDir0
+          var repo = false
+          var d = 0u64
+          var tooDeep = false
+          while (d < cs.len) {
+            if (d >= 63u64) {
+              val _ = deepDir(cx)
+              tooDeep = true
+              break
+            }
+            repo = enterDirProbe(curFs, cx, d, repo)
+            val nm = cs[d].share()
+            val _ = pushAbs(cx, nm, d)
+            curFs = curFs.under(nm)
+            d = d + 1u64
+          }
+          if (!tooDeep) {
+            walkParallel(curFs, out, cx, ob, cs.len, repo, mtWorkers)
+          }
+        }
       } else {
         val sz = fs.fileSizeCode(fp)
         if (sz >= fsFail - 1u64) {
@@ -1208,7 +1273,7 @@ partial fun main(io: Io): U8 {
       }
     }
   }
-  flushBatch(out, cx, wsa, oba, ob)
+  if (needBatch) { flushBatch(out, cx, wsa, oba, ob) }
   flushOut(out, ob)
   if (reg(cx, R_DEEP) > 0u64) {
     err.println(b"clever-rg: directories nested deeper than 64 levels below a search root were skipped")

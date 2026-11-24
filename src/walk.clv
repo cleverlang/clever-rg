@@ -1412,8 +1412,7 @@ fun walk1(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 
 fun descend64(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend63(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1423,8 +1422,7 @@ fun descend64(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend63(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend62(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1434,8 +1432,7 @@ fun descend63(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend62(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend61(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1445,8 +1442,7 @@ fun descend62(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend61(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend60(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1456,8 +1452,7 @@ fun descend61(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend60(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend59(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1467,8 +1462,7 @@ fun descend60(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend59(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend58(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1478,8 +1472,7 @@ fun descend59(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend58(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend57(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1489,8 +1482,7 @@ fun descend58(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend57(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend56(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1500,8 +1492,7 @@ fun descend57(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend56(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend55(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1511,8 +1502,7 @@ fun descend56(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend55(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend54(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1522,8 +1512,7 @@ fun descend55(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend54(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend53(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1533,8 +1522,7 @@ fun descend54(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend53(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend52(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1544,8 +1532,7 @@ fun descend53(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend52(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend51(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1555,8 +1542,7 @@ fun descend52(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend51(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend50(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1566,8 +1552,7 @@ fun descend51(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend50(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend49(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1577,8 +1562,7 @@ fun descend50(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend49(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend48(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1588,8 +1572,7 @@ fun descend49(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend48(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend47(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1599,8 +1582,7 @@ fun descend48(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend47(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend46(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1610,8 +1592,7 @@ fun descend47(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend46(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend45(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1621,8 +1602,7 @@ fun descend46(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend45(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend44(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1632,8 +1612,7 @@ fun descend45(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend44(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend43(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1643,8 +1622,7 @@ fun descend44(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend43(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend42(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1654,8 +1632,7 @@ fun descend43(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend42(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend41(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1665,8 +1642,7 @@ fun descend42(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend41(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend40(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1676,8 +1652,7 @@ fun descend41(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend40(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend39(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1687,8 +1662,7 @@ fun descend40(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend39(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend38(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1698,8 +1672,7 @@ fun descend39(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend38(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend37(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1709,8 +1682,7 @@ fun descend38(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend37(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend36(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1720,8 +1692,7 @@ fun descend37(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend36(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend35(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1731,8 +1702,7 @@ fun descend36(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend35(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend34(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1742,8 +1712,7 @@ fun descend35(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend34(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend33(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1753,8 +1722,7 @@ fun descend34(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend33(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend32(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1764,8 +1732,7 @@ fun descend33(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend32(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend31(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1775,8 +1742,7 @@ fun descend32(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend31(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend30(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1786,8 +1752,7 @@ fun descend31(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend30(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend29(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1797,8 +1762,7 @@ fun descend30(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend29(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend28(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1808,8 +1772,7 @@ fun descend29(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend28(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend27(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1819,8 +1782,7 @@ fun descend28(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend27(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend26(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1830,8 +1792,7 @@ fun descend27(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend26(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend25(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1841,8 +1802,7 @@ fun descend26(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend25(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend24(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1852,8 +1812,7 @@ fun descend25(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend24(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend23(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1863,8 +1822,7 @@ fun descend24(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend23(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend22(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1874,8 +1832,7 @@ fun descend23(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend22(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend21(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1885,8 +1842,7 @@ fun descend22(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend21(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend20(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1896,8 +1852,7 @@ fun descend21(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend20(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend19(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1907,8 +1862,7 @@ fun descend20(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend19(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend18(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1918,8 +1872,7 @@ fun descend19(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend18(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend17(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1929,8 +1882,7 @@ fun descend18(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend17(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend16(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1940,8 +1892,7 @@ fun descend17(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend16(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend15(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1951,8 +1902,7 @@ fun descend16(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend15(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend14(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1962,8 +1912,7 @@ fun descend15(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend14(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend13(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1973,8 +1922,7 @@ fun descend14(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend13(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend12(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1984,8 +1932,7 @@ fun descend13(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend12(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend11(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -1995,8 +1942,7 @@ fun descend12(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend11(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend10(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2006,8 +1952,7 @@ fun descend11(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend10(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend9(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2017,8 +1962,7 @@ fun descend10(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &m
 
 fun descend9(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend8(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2028,8 +1972,7 @@ fun descend9(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend8(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend7(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2039,8 +1982,7 @@ fun descend8(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend7(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend6(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2050,8 +1992,7 @@ fun descend7(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend6(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend5(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2061,8 +2002,7 @@ fun descend6(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend5(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend4(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2072,8 +2012,7 @@ fun descend5(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend4(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend3(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2083,8 +2022,7 @@ fun descend4(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend3(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend2(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2094,8 +2032,7 @@ fun descend3(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend2(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   fs.withUnder(nm) { sub -> descend1(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }
@@ -2105,12 +2042,2571 @@ fun descend2(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 fun descend1(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   if (depth >= reg(cx, R_NTARGET)) { return walk64(fs, out, cx, wsa, oba, ob, depth, repo0) }
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   deepDir(cx)
   popAbs(cx, save)
+  0u64
+}
+
+fun walkSub64(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub63(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub63(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub62(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub62(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub61(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub61(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub60(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub60(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub59(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub59(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub58(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub58(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub57(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub57(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub56(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub56(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub55(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub55(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub54(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub54(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub53(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub53(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub52(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub52(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub51(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub51(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub50(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub50(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub49(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub49(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub48(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub48(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub47(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub47(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub46(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub46(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub45(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub45(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub44(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub44(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub43(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub43(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub42(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub42(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub41(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub41(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub40(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub40(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub39(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub39(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub38(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub38(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub37(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub37(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub36(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub36(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub35(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub35(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub34(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub34(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub33(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub33(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub32(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub32(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub31(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub31(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub30(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub30(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub29(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub29(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub28(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub28(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub27(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub27(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub26(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub26(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub25(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub25(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub24(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub24(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub23(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub23(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub22(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub22(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub21(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub21(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub20(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub20(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub19(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub19(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub18(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub18(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub17(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub17(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub16(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub16(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub15(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub15(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub14(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub14(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub13(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub13(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub12(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub12(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub11(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub11(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub10(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub10(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub9(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub9(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub8(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub8(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub7(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub7(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub6(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub6(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub5(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub5(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub4(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub4(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub3(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub3(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub2(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub2(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        val _ = fs.withUnder(flatNames.sub(start, nlen)) { sub -> walkSub1(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
+  0u64
+}
+
+fun walkSub1(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {
+    workerDirProbe(fs, wb)
+    return 0u64
+  }
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  } else { ends.len }
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {
+      if (relDepth + 1u64 >= 64u64) {
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      } else {
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }
+    }
+    start = endPos
+    i = i + 1u64
+  }
   0u64
 }
 

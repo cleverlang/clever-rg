@@ -5,10 +5,12 @@ A directory is walked through a view confined to it (`fs.withUnder(name) { sub -
 every file system call takes a one-component path (the runtime resolves a path one `openat`
 per component). A recursive cycle through the `withUnder` template has no termination
 measure, and a capability cannot be kept in a collection, so the levels are separate
-functions: walkK calls walk(K-1). Below the deepest level the walker lists nothing (a
-directory nested deeper than MAXD below the search root is reported and skipped).
+functions: walkK calls walk(K-1) (single-threaded -j1 path), and walkSubK calls
+walkSub(K-1) (parallel Fs.split() subtree worker path, with dynamic chunk splitting for
+large flat directories). Below the deepest level the walker lists nothing (a directory
+nested deeper than MAXD below the search root is reported and skipped).
 
-descendK goes from the file system root to a search root, one ancestor per level, loading
+descendK goes from the file system root to a search root, one ancestor per level, probing
 each ancestor's ignore files and noting a `.git` on the way.
 
     tools/gen_walk.py [MAXD]        (default 64)
@@ -51,12 +53,53 @@ WALK = """fun walk{K}(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes,
 
 DESC = """fun descend{K}(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {{
   if (depth >= reg(cx, R_NTARGET)) {{ return walk{MAXD}(fs, out, cx, wsa, oba, ob, depth, repo0) }}
-  val names = listDir(fs)
-  val repo = enterDir(fs, cx, names, depth, repo0)
+  val repo = enterDirProbe(fs, cx, depth, repo0)
   val nm = targetComp(cx, depth)
   val save = pushAbs(cx, nm, depth)
   {DESCEND}
   popAbs(cx, save)
+  0u64
+}}
+
+"""
+
+WALKSUB = """fun walkSub{K}(
+  fs: &mut Fs, prog: &Bytes, lit: &Bytes, globalIg: &Bytes,
+  fbuf: &mut Buf<U8>, ws: &mut Bytes, rec: &mut Bytes, wb: &mut WorkerBufs,
+  sp: &Locked<SlicePool>, inFlight: &Atomic<U64>, hasSlices: &Atomic<U64>,
+  depth: U64, relDepth: U64, repo0: Bool, igLen0: U64, hasDirOnly0: Bool,
+  mode: U64, opts: U64, perLine: Bool, withName: Bool, recurse: Bool
+): U64 {{
+  val (flatNames, ends) = listDirFlat(fs, wb.nameBuf)
+  if (ends.len == 0u64) {{
+    workerDirProbe(fs, wb)
+    return 0u64
+  }}
+  val (repo, igLen, hasDirOnly) = workerEnterDirFlat(fs, flatNames, ends, globalIg, wb, igLen0, hasDirOnly0, depth, repo0, (opts & O_NOIGNORE) != 0u64)
+  val absLen = rd64(wb.stats, 48u64)
+  val dispLen = rd64(wb.stats, 56u64)
+  val relLen = rd64(wb.stats, 64u64)
+  val limit = if (ends.len > SLICE_CHUNK) {{
+    pushLargeDirSlices(sp, inFlight, hasSlices, flatNames, ends, wb, depth, relDepth, repo, igLen, hasDirOnly, recurse, absLen, dispLen, relLen)
+  }} else {{ ends.len }}
+  var start = 0u64
+  var i = 0u64
+  while (i < limit) decreases (limit - i) {{
+    val endPos = ends[i]
+    val nlen = endPos - start
+    val kind = workerVisitEntry(fs, flatNames, start, nlen, prog, lit, fbuf, ws, rec, wb, depth, absLen, dispLen, relLen, igLen, hasDirOnly, mode, opts, perLine, withName, recurse)
+    if (kind == K_DIR && recurse) {{
+      if (relDepth + 1u64 >= 64u64) {{
+        wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)
+      }} else {{
+        workerPushSub(wb, flatNames, start, nlen, depth, absLen, dispLen, relLen)
+        {DESCEND}
+        workerPopSub(wb, absLen, dispLen, relLen)
+      }}
+    }}
+    start = endPos
+    i = i + 1u64
+  }}
   0u64
 }}
 
@@ -77,6 +120,12 @@ def main():
         else:
             d = f"fs.withUnder(nm) {{ sub -> descend{k - 1}(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }}"
         out.append(DESC.format(K=k, MAXD=MAXD, DESCEND=d))
+    for k in range(MAXD, 0, -1):
+        if k == 1:
+            d = "wr64(wb.stats, 0u64, rd64(wb.stats, 0u64) + 1u64)"
+        else:
+            d = f"val _ = fs.withUnder(flatNames.sub(start, nlen)) {{ sub -> walkSub{k - 1}(sub, prog, lit, globalIg, fbuf, ws, rec, wb, sp, inFlight, hasSlices, depth + 1u64, relDepth + 1u64, repo, igLen, hasDirOnly, mode, opts, perLine, withName, true) }}"
+        out.append(WALKSUB.format(K=k, DESCEND=d))
     open(os.path.join(ROOT, "src", "walk.clv"), "w").write("".join(out))
 
 
