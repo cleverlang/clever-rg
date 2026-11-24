@@ -8,8 +8,10 @@ import regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_s
 // range, src/walk.clv (generated) the walk, core/ the proven word steps and the gitignore
 // matcher.
 
-const WS_CHUNK: U64 = 8388608u64            // one task's clever-regex workspace (4.8 MiB used)
-const BATCH_CAP: U64 = 134217728u64         // 128 MiB of file contents per batch
+const WS_CHUNK: U64 = 12582912u64           // one task's workspaces: the regex's (below WS_LIT,
+                                            // 6 MiB), the required literal's (6 MiB)
+const BATCH_CAP: U64 = 16777216u64          // 16 MiB of file contents per batch (its pages
+                                            // are reused: a larger one costs page faults)
 const MAX_FILES: U64 = 4096u64
 const MIN_TASK: U64 = 262144u64             // at least 256 KiB per task
 const OBUF_CAP: U64 = 1048576u64
@@ -35,6 +37,7 @@ const R_LASTSIZE: U64 = 96u64
 const R_DEEP: U64 = 104u64
 const R_HUGECOUNT: U64 = 112u64
 const R_THREADS: U64 = 120u64
+const R_BATCHNL: U64 = 128u64        // the newlines of the last batch searched (-n)
 
 // options
 const O_HIDDEN: U64 = 1u64
@@ -53,7 +56,7 @@ const K_SKIP: U64 = 0u64
 const K_FILE: U64 = 1u64
 const K_DIR: U64 = 2u64
 
-data Ctx(val prog: Bytes, val batch: Bytes, val ft: Bytes, val paths: Buf<Bytes>,
+data Ctx(val prog: Bytes, val lit: Bytes, val batch: Bytes, val ft: Bytes, val paths: Buf<Bytes>,
   val ig: Bytes, val abs: Bytes,
   val comps: Bytes, val disp: Bytes, val tgt: Buf<Bytes>, val globalIg: Bytes, val regs: Bytes,
   val counts: Bytes)
@@ -140,10 +143,11 @@ fun flushBatch(out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob
   var t = reg(cx, R_TASKS)
   val byLoad = used / MIN_TASK
   if (byLoad < t) { t = if (byLoad == 0u64) { 1u64 } else { byLoad } }
-  searchAll(cx.prog, cx.batch, cx.ft, nfiles, used, t, mode, perLine, wsa, oba)
+  searchAll(cx.prog, cx.lit, cx.batch, cx.ft, nfiles, used, t, mode, perLine, wsa, oba)
   // the records, in batch order (a task that stopped early is finished here)
   fillZero(cx.counts, 0u64, nfiles * 8u64)
   var carry = 0u64
+  var batchNl = 0u64
   var lastBin = 0xFFFFFFFFFFFFFFFFu64
   var cur = 0u64
   for (k in 0u64 until t) {
@@ -158,9 +162,10 @@ fun flushBatch(out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob
       lastBin = b2
       cur = cur2
       val stop = rd64(oba, base + H_STOP)
+      batchNl = batchNl + rd64(oba, base + H_TOTALNL)
       if (stop >= hi) { break }
       // the rest of this range, on this thread, into task 0's buffers
-      searchOne(cx.prog, cx.batch, cx.ft, nfiles, stop, hi, mode, perLine, wsa, oba)
+      searchOne(cx.prog, cx.lit, cx.batch, cx.ft, nfiles, stop, hi, mode, perLine, wsa, oba)
       lo = stop
     }
   }
@@ -183,6 +188,7 @@ fun flushBatch(out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob
       }
     }
   }
+  setReg(cx, R_BATCHNL, batchNl)
   setReg(cx, R_NFILES, 0u64)
   setReg(cx, R_USED, 0u64)
   cx.paths.clear()
@@ -190,24 +196,24 @@ fun flushBatch(out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob
 
 // Every task's range of the batch, in parallel: task i takes the lines starting in
 // [i * used / t, (i + 1) * used / t), moved to line starts.
-fun searchAll(prog: &Bytes, batch: &Bytes, ft: &Bytes, nfiles: U64, used: U64, t: U64, mode: U64, perLine: Bool,
+fun searchAll(prog: &Bytes, lit: &Bytes, batch: &Bytes, ft: &Bytes, nfiles: U64, used: U64, t: U64, mode: U64, perLine: Bool,
     wsa: &mut Bytes, oba: &mut Bytes) {
   val per = used / t
   par for (i, ws in wsa.chunksExact(WS_CHUNK), o in oba.chunksExact(TASK_BYTES)) {
     if (i < t) {
       val lo = if (i == 0u64) { 0u64 } else { lineStartAtOrAfter(batch, 0u64, i * per, used) }
       val hi = if (i + 1u64 == t) { used } else { lineStartAtOrAfter(batch, 0u64, (i + 1u64) * per, used) }
-      searchRange(prog, batch, ft, nfiles, lo, hi, mode, perLine, o, ws)
+      searchRange(prog, lit, batch, ft, nfiles, lo, hi, mode, perLine, o, ws)
     }
   }
 }
 
 // One range on the first task's buffers (the chunks give the disjoint borrows; task 0
 // alone does the work).
-fun searchOne(prog: &Bytes, batch: &Bytes, ft: &Bytes, nfiles: U64, lo: U64, hi: U64, mode: U64, perLine: Bool,
+fun searchOne(prog: &Bytes, lit: &Bytes, batch: &Bytes, ft: &Bytes, nfiles: U64, lo: U64, hi: U64, mode: U64, perLine: Bool,
     wsa: &mut Bytes, oba: &mut Bytes) {
   par for (i, ws in wsa.chunksExact(WS_CHUNK), o in oba.chunksExact(TASK_BYTES)) {
-    if (i == 0u64) { searchRange(prog, batch, ft, nfiles, lo, hi, mode, perLine, o, ws) }
+    if (i == 0u64) { searchRange(prog, lit, batch, ft, nfiles, lo, hi, mode, perLine, o, ws) }
   }
 }
 
@@ -414,10 +420,10 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
     val rest = fill - pieceEnd
     var keep = Bytes.zeros(rest)
     if (rest > 0u64) { keep.copyFrom(cx.batch.sub(pieceEnd, rest)) }
-    val nl = if (mode == M_LINES_N) { countNl(cx.batch, 0u64, pieceEnd) } else { 0u64 }
     addFile(cx, 0u64, end, flags, lineBase, disp.share())
     flushBatch(out, cx, wsa, oba, ob)
-    lineBase = lineBase + nl
+    // the window's newlines, as its tasks counted them (in parallel)
+    lineBase = lineBase + reg(cx, R_BATCHNL)
     offset = offset + pieceEnd
     if (rest > 0u64) { cx.batch.sub(0u64, rest).copyFrom(keep) }
     carryLen = rest
@@ -599,6 +605,109 @@ fun bytesAt(h: &Bytes, i: U64, n: &Bytes): Bool {
   true
 }
 
+// The longest literal every match of `p` holds, or nothing: conservative (ripgrep's inner
+// literal idea): none with a top-level `|` or an inline flag group; runs of plain
+// characters at the top level, a quantified one ending its run (`?`, `*`, `{0` drop it).
+// Kept only when it is a strict part of the pattern and at least 3 bytes long.
+fun requiredLiteral(p: &Bytes): Bytes {
+  var best = Bytes()
+  var cur = Bytes()
+  var depth = 0u64
+  var i = 0u64
+  while (i < p.len) decreases (p.len - i) {
+    val c = p[i]
+    var atom = Bytes()
+    var plain = false
+    var next = i + 1u64
+    if (c == 124u8 && depth == 0u64) { return Bytes() }
+    if (c == 40u8) {
+      if (i + 1u64 < p.len && p[i + 1u64] == 63u8) {
+        // `(?:` is only a group; any other `(?` may set flags
+        if (!(i + 2u64 < p.len && p[i + 2u64] == 58u8)) { return Bytes() }
+      }
+      depth = depth + 1u64
+    } else if (c == 41u8) {
+      if (depth > 0u64) { depth = depth - 1u64 }
+    } else if (c == 91u8) {
+      // a class: skip to its end (`]` first is a member; escapes)
+      var j = i + 1u64
+      if (j < p.len && p[j] == 94u8) { j = j + 1u64 }
+      if (j < p.len && p[j] == 93u8) { j = j + 1u64 }
+      while (j < p.len) decreases (p.len - j) {
+        if (p[j] == 92u8) { j = j + 1u64 }
+        else if (p[j] == 93u8) { break }
+        j = j + 1u64
+      }
+      next = j + 1u64
+    } else if (c == 92u8 && i + 1u64 < p.len) {
+      val e = p[i + 1u64]
+      next = i + 2u64
+      // an escaped punctuation character is itself; any other escape is a class or a look
+      if (isMeta(e) || e == 47u8 || e == 58u8 || e == 33u8 || e == 64u8 || e == 34u8 || e == 39u8 || e == 61u8 || e == 60u8 || e == 62u8 || e == 44u8 || e == 37u8) {
+        atom.push(e)
+        plain = depth == 0u64
+      } else if ((e == 112u8 || e == 80u8) && i + 2u64 < p.len && p[i + 2u64] == 123u8) {
+        var j = i + 3u64
+        while (j < p.len) decreases (p.len - j) {
+          if (p[j] == 125u8) { break }
+          j = j + 1u64
+        }
+        next = j + 1u64
+      } else if (e == 120u8 || e == 117u8 || e == 85u8) {
+        // \x.., \u.., \U..: not followed (end the run)
+        return if (best.len >= 3u64 && best.len < p.len) { best } else { Bytes() }
+      }
+    } else if (c == 46u8 || c == 94u8 || c == 36u8) {
+    } else if (c == 42u8 || c == 43u8 || c == 63u8) {
+    } else if (c == 123u8) {
+      // a counted repetition: skip it whole
+      var j = i + 1u64
+      while (j < p.len) decreases (p.len - j) {
+        if (p[j] == 125u8) { break }
+        j = j + 1u64
+      }
+      next = j + 1u64
+    } else {
+      // a plain character: its UTF-8 bytes
+      var n = 1u64
+      if (c >= 0xF0u8) { n = 4u64 } else if (c >= 0xE0u8) { n = 3u64 } else if (c >= 0xC0u8) { n = 2u64 }
+      var k = 0u64
+      while (k < n && i + k < p.len) decreases (n - k) {
+        atom.push(p[i + k])
+        k = k + 1u64
+      }
+      next = i + n
+      plain = depth == 0u64
+    }
+    // a quantifier after the atom
+    var optional = false
+    var quant = false
+    if (next < p.len) {
+      val q = p[next]
+      if (q == 42u8 || q == 63u8) {
+        optional = true
+        quant = true
+      } else if (q == 43u8) {
+        quant = true
+      } else if (q == 123u8) {
+        quant = true
+        if (next + 1u64 < p.len && p[next + 1u64] == 48u8) { optional = true }
+      }
+    }
+    if (plain && !optional) {
+      cur.append(atom)
+      if (cur.len > best.len) { best = cur.share() }
+    }
+    if (!plain || quant) {
+      if (cur.len > best.len) { best = cur.share() }
+      cur = Bytes()
+    }
+    i = next
+  }
+  if (cur.len > best.len) { best = cur }
+  if (best.len >= 3u64 && best.len < p.len) { best } else { Bytes() }
+}
+
 fun contains(h: &Bytes, n: &Bytes): Bool {
   if (n.len == 0u64 || n.len > h.len) { return n.len == 0u64 }
   for (i in 0u64 until h.len - n.len + 1u64) {
@@ -776,8 +885,21 @@ partial fun main(io: Io): U8 {
   }
   var prog = Bytes.zeros(plen)
   prog.copyFrom(cbuf.sub(0u64, plen))
+  // a required literal (not for -F, which is a literal, nor for patterns searched by line)
+  var lit = Bytes()
+  if (!fixed && (opts & O_PERLINE) == 0u64) {
+    val rl = requiredLiteral(pattern)
+    if (rl.len > 0u64) {
+      val llen = clever_regex_compile(cbuf, escapeFixed(rl), flags)
+      if (!clever_regex_is_error(llen)) {
+        lit = Bytes.zeros(llen)
+        lit.copyFrom(cbuf.sub(0u64, llen))
+        if (clever_regex_ws_size(lit) > WS_CHUNK - WS_LIT) { lit = Bytes() }
+      }
+    }
+  }
   val wsl = clever_regex_ws_size(prog)
-  if (wsl > WS_CHUNK) {
+  if (wsl > WS_LIT) {
     err.println(b"clever-rg: the regex needs a workspace too large for a task")
     return 2u8
   }
@@ -823,7 +945,7 @@ partial fun main(io: Io): U8 {
   var wsa = Bytes.zeros(WS_CHUNK * tasks)
   var oba = Bytes.zeros(TASK_BYTES * tasks)
   var ob = Bytes.zeros(OBUF_CAP + 8u64)
-  var cx = Ctx(prog, Bytes.zeros(BATCH_CAP + 64u64), Bytes.zeros(MAX_FILES * FT_SIZE + 64u64), Buf<Bytes>(),
+  var cx = Ctx(prog, lit, Bytes.zeros(BATCH_CAP + 64u64), Bytes.zeros(MAX_FILES * FT_SIZE + 64u64), Buf<Bytes>(),
     Bytes.zeros(IG_CAP), Bytes.zeros(ABS_CAP + 64u64), Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
     Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64), Bytes.zeros(MAX_FILES * 8u64 + 64u64))
   setReg(cx, R_MODE, mode)

@@ -186,11 +186,43 @@ def fixture_cases():
             check(["-c", "foo", b], d, "named binary -c")
 
 
+# ---------------------------------------------------------------- generated patterns
+
+TOKENS = ["fun", "the", "orem", "e", "s", "x", "a", "_", "(", ")", "\\(", "\\.", ".", "\\w+", "\\s+", "\\s*", "\\d", "[a-z]+",
+          "[A-Z]", "[^ ]", "?", "*", "+", "{2}", "{1,3}", "{0,2}", "|", "(?:", "(?i)", "\\b", "^", "$", "Ш", "λ", "→", "[tf]", "-", ":",
+          "let", "val ", " ", "::", "\\p{L}", "\\x41", "{", "}", "\\{"]
+
+
+def gen_pattern(r):
+    out, depth = "", 0
+    for _ in range(r.randint(1, 7)):
+        t = r.choice(TOKENS)
+        if t in ("(", "(?:"):
+            depth += 1
+        if t == ")":
+            if depth == 0:
+                continue
+            depth -= 1
+        out += t
+    return out + ")" * depth
+
+
+def pattern_cases():
+    r = random.Random(424242)
+    roots = [os.path.join(CLEVERLANG, "lib", "std"), os.path.join(CLEVERLANG, "docs")]
+    n = 60 if QUICK else 400
+    for k in range(n):
+        p = gen_pattern(r)
+        for o in (["-c"], ["-n"]):
+            check(o + ["--", p] + [os.path.relpath(x, CLEVERLANG) for x in roots], CLEVERLANG, "generated")
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"no binary at {BIN}")
         return 2
     fixture_cases()
+    pattern_cases()
     unicode_cases()
     cleverlang_cases()
     print(f"{stats['cases']} cases: {stats['diffs']} differences")
