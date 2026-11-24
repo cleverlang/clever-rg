@@ -1,0 +1,891 @@
+package rg
+
+import rgcore.{parseIgnore, verdict, findByteIn, findLastByteIn, nextNl, lineStartAtOrAfter, countNl}
+import regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_size, clever_regex_is_error, clever_regex_error_code}
+
+// clever-rg: `clever-rg [OPTIONS] PATTERN [PATH...]`, ripgrep's defaults and output (when its
+// output is not a terminal). docs/DESIGN.md has the design; src/search.clv the search of one
+// range, src/walk.clv (generated) the walk, core/ the proven word steps and the gitignore
+// matcher.
+
+const WS_CHUNK: U64 = 8388608u64            // one task's clever-regex workspace (4.8 MiB used)
+const BATCH_CAP: U64 = 134217728u64         // 128 MiB of file contents per batch
+const MAX_FILES: U64 = 4096u64
+const MIN_TASK: U64 = 262144u64             // at least 256 KiB per task
+const OBUF_CAP: U64 = 1048576u64
+const IG_CAP: U64 = 4194304u64
+const ABS_CAP: U64 = 65536u64
+const MAX_DEPTH: U64 = 4096u64
+const BIN_PROBE: U64 = 65536u64             // ripgrep's first buffer: a NUL there skips a walked file
+
+// registers (U64 each, in Ctx.regs)
+const R_NFILES: U64 = 0u64
+const R_USED: U64 = 8u64
+const R_OLEN: U64 = 16u64
+const R_MATCHED: U64 = 24u64
+const R_IGEND: U64 = 32u64
+const R_ABSLEN: U64 = 40u64
+const R_DISPLEN: U64 = 48u64
+const R_MODE: U64 = 56u64
+const R_TASKS: U64 = 64u64
+const R_OPTS: U64 = 72u64
+const R_ERR: U64 = 80u64
+const R_NTARGET: U64 = 88u64
+const R_LASTSIZE: U64 = 96u64
+const R_DEEP: U64 = 104u64
+const R_HUGECOUNT: U64 = 112u64
+const R_THREADS: U64 = 120u64
+
+// options
+const O_HIDDEN: U64 = 1u64
+const O_NOIGNORE: U64 = 2u64
+const O_NAME: U64 = 4u64
+const O_PERLINE: U64 = 8u64
+const O_LINENO: U64 = 16u64
+
+// file table flags
+const F_NAMED: U64 = 1u64
+const F_BINARY: U64 = 2u64
+const F_HUGE: U64 = 4u64
+
+// entry kinds
+const K_SKIP: U64 = 0u64
+const K_FILE: U64 = 1u64
+const K_DIR: U64 = 2u64
+
+data Ctx(val prog: Bytes, val batch: Bytes, val ft: Bytes, val paths: Buf<Bytes>,
+  val ig: Bytes, val abs: Bytes,
+  val comps: Bytes, val disp: Bytes, val tgt: Buf<Bytes>, val globalIg: Bytes, val regs: Bytes,
+  val counts: Bytes)
+
+fun reg(cx: &Ctx, r: U64): U64 = rd64(cx.regs, r)
+fun setReg(cx: &mut Ctx, r: U64, v: U64) { wr64(cx.regs, r, v) }
+fun opt(cx: &Ctx, o: U64): Bool = (reg(cx, R_OPTS) & o) != 0u64
+
+// ---------------------------------------------------------------- output
+
+// The output buffer `ob`: its fill in its first 8 bytes, then the bytes.
+fun flushOut(out: &mut Out, ob: &mut Bytes) {
+  val n = rd64(ob, 0u64)
+  if (n > 0u64 && n <= ob.len - 8u64) {
+    out.write(ob.sub(8u64, n))
+    ob.storeLe64(0u64, 0u64)
+  }
+}
+
+fun emit(out: &mut Out, ob: &mut Bytes, b: &Bytes) {
+  if (b.len > OBUF_CAP) {
+    flushOut(out, ob)
+    out.write(b)
+    return
+  }
+  var n = rd64(ob, 0u64)
+  if (n + b.len > OBUF_CAP) {
+    flushOut(out, ob)
+    n = 0u64
+  }
+  ob.sub(8u64 + n, b.len).copyFrom(b)
+  ob.storeLe64(0u64, n + b.len)
+}
+
+// The batch's bytes [a, a + n) to the output.
+fun emitRange(out: &mut Out, ob: &mut Bytes, batch: &Bytes, a: U64, n: U64) {
+  if (a > batch.len || batch.len - a < n) { return }
+  if (n > OBUF_CAP) {
+    flushOut(out, ob)
+    out.write(batch.sub(a, n))
+    return
+  }
+  var o = rd64(ob, 0u64)
+  if (o + n > OBUF_CAP) {
+    flushOut(out, ob)
+    o = 0u64
+  }
+  ob.sub(8u64 + o, n).copyFrom(batch.sub(a, n))
+  ob.storeLe64(0u64, o + n)
+}
+
+fun emitByte(out: &mut Out, ob: &mut Bytes, c: U8) {
+  var n = rd64(ob, 0u64)
+  if (n + 1u64 > OBUF_CAP) {
+    flushOut(out, ob)
+    n = 0u64
+  }
+  ob[8u64 + n] = c
+  ob.storeLe64(0u64, n + 1u64)
+}
+
+fun emitNum(out: &mut Out, ob: &mut Bytes, v: U64) {
+  var d = Bytes.zeros(20u64)
+  var k = 20u64
+  var x = v
+  while (k > 0u64) decreases (k) {
+    k = k - 1u64
+    d[k] = (48u64 + x % 10u64).truncU8()
+    x = x / 10u64
+    if (x == 0u64) { break }
+  }
+  emit(out, ob, d.sub(k, 20u64 - k))
+}
+
+// ---------------------------------------------------------------- the batch
+
+// Search the batch on every task, print what was found, empty the batch.
+fun flushBatch(out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes) {
+  val nfiles = reg(cx, R_NFILES)
+  if (nfiles == 0u64) { return }
+  val used = reg(cx, R_USED)
+  val mode = reg(cx, R_MODE)
+  val perLine = opt(cx, O_PERLINE)
+  var t = reg(cx, R_TASKS)
+  val byLoad = used / MIN_TASK
+  if (byLoad < t) { t = if (byLoad == 0u64) { 1u64 } else { byLoad } }
+  searchAll(cx.prog, cx.batch, cx.ft, nfiles, used, t, mode, perLine, wsa, oba)
+  // the records, in batch order (a task that stopped early is finished here)
+  fillZero(cx.counts, 0u64, nfiles * 8u64)
+  var carry = 0u64
+  var lastBin = 0xFFFFFFFFFFFFFFFFu64
+  var cur = 0u64
+  for (k in 0u64 until t) {
+    var lo = rd64(oba, k * TASK_BYTES + H_LO)
+    val hi = rd64(oba, k * TASK_BYTES + H_HI)
+    var round = 0u64
+    while (round < 1000000u64) decreases (1000000u64 - round) {
+      round = round + 1u64
+      val base = if (round == 1u64) { k * TASK_BYTES } else { 0u64 }
+      val (c2, b2, cur2) = printRecords(out, cx, oba, ob, base, mode, carry, lastBin, cur)
+      carry = c2
+      lastBin = b2
+      cur = cur2
+      val stop = rd64(oba, base + H_STOP)
+      if (stop >= hi) { break }
+      // the rest of this range, on this thread, into task 0's buffers
+      searchOne(cx.prog, cx.batch, cx.ft, nfiles, stop, hi, mode, perLine, wsa, oba)
+      lo = stop
+    }
+  }
+  if (mode == M_COUNT) {
+    for (f in 0u64 until nfiles) {
+      val c = rd64(cx.counts, f * 8u64)
+      if ((rd64(cx.ft, f * FT_SIZE + 16u64) & F_HUGE) != 0u64) {
+        setReg(cx, R_HUGECOUNT, reg(cx, R_HUGECOUNT) + c)
+      } else if (c > 0u64) {
+        printCount(out, ob, opt(cx, O_NAME), cx.paths[f].share(), c)
+      }
+    }
+  } else if (mode == M_LIST) {
+    for (f in 0u64 until nfiles) {
+      if (rd64(cx.counts, f * 8u64) > 0u64 && (rd64(cx.ft, f * FT_SIZE + 16u64) & F_HUGE) == 0u64) {
+        emitPath(out, ob, cx, f)
+        emitByte(out, ob, 10u8)
+      } else if (rd64(cx.counts, f * 8u64) > 0u64) {
+        setReg(cx, R_HUGECOUNT, reg(cx, R_HUGECOUNT) + 1u64)
+      }
+    }
+  }
+  setReg(cx, R_NFILES, 0u64)
+  setReg(cx, R_USED, 0u64)
+  cx.paths.clear()
+}
+
+// Every task's range of the batch, in parallel: task i takes the lines starting in
+// [i * used / t, (i + 1) * used / t), moved to line starts.
+fun searchAll(prog: &Bytes, batch: &Bytes, ft: &Bytes, nfiles: U64, used: U64, t: U64, mode: U64, perLine: Bool,
+    wsa: &mut Bytes, oba: &mut Bytes) {
+  val per = used / t
+  par for (i, ws in wsa.chunksExact(WS_CHUNK), o in oba.chunksExact(TASK_BYTES)) {
+    if (i < t) {
+      val lo = if (i == 0u64) { 0u64 } else { lineStartAtOrAfter(batch, 0u64, i * per, used) }
+      val hi = if (i + 1u64 == t) { used } else { lineStartAtOrAfter(batch, 0u64, (i + 1u64) * per, used) }
+      searchRange(prog, batch, ft, nfiles, lo, hi, mode, perLine, o, ws)
+    }
+  }
+}
+
+// One range on the first task's buffers (the chunks give the disjoint borrows; task 0
+// alone does the work).
+fun searchOne(prog: &Bytes, batch: &Bytes, ft: &Bytes, nfiles: U64, lo: U64, hi: U64, mode: U64, perLine: Bool,
+    wsa: &mut Bytes, oba: &mut Bytes) {
+  par for (i, ws in wsa.chunksExact(WS_CHUNK), o in oba.chunksExact(TASK_BYTES)) {
+    if (i == 0u64) { searchRange(prog, batch, ft, nfiles, lo, hi, mode, perLine, o, ws) }
+  }
+}
+
+fun fillZero(b: &mut Bytes, at: U64, n: U64) {
+  var i = 0u64
+  while (i < n && at + i < b.len) decreases (n - i) {
+    b[at + i] = 0u8
+    i = i + 1u64
+  }
+}
+
+fun emitPath(out: &mut Out, ob: &mut Bytes, cx: &Ctx, f: U64) {
+  if (f < cx.paths.len) { emit(out, ob, cx.paths[f]) }
+}
+
+fun printCount(out: &mut Out, ob: &mut Bytes, withName: Bool, p: Bytes, c: U64) {
+  if (withName) {
+    emit(out, ob, p)
+    emitByte(out, ob, 58u8)
+  }
+  emitNum(out, ob, c)
+  emitByte(out, ob, 10u8)
+}
+
+// The records of the piece whose header is at outAll[base]: printed (lines) or added to the
+// counts. Returns the line-number carry, the last binary file announced, the current file.
+fun printRecords(out: &mut Out, cx: &mut Ctx, oba: &Bytes, ob: &mut Bytes, base: U64, mode: U64, carry0: U64, lastBin0: U64, cur0: U64): (U64, U64, U64) {
+  val n = rd64(oba, base + H_NREC)
+  val nfiles = reg(cx, R_NFILES)
+  var lastBin = lastBin0
+  var f = cur0
+  if (n > 0u64) { setReg(cx, R_MATCHED, 1u64) }
+  for (r in 0u64 until n) {
+    val a = rd64(oba, base + TASK_HDR + r * REC_SIZE)
+    val b = rd64(oba, base + TASK_HDR + r * REC_SIZE + 8u64)
+    if (mode == M_COUNT || mode == M_LIST) {
+      if (a < nfiles) { wr64(cx.counts, a * 8u64, rd64(cx.counts, a * 8u64) + b) }
+    } else {
+      // the file of the line
+      while (f + 1u64 < nfiles && rd64(cx.ft, (f + 1u64) * FT_SIZE) <= a) decreases (nfiles - f) { f = f + 1u64 }
+      val flags = rd64(cx.ft, f * FT_SIZE + 16u64)
+      if ((flags & F_BINARY) != 0u64) {
+        if (lastBin != f) {
+          lastBin = f
+          if (opt(cx, O_NAME)) {
+            emitPath(out, ob, cx, f)
+            emit(out, ob, b": ")
+          }
+          emit(out, ob, b"binary file matches (found \"\\0\" byte around offset ")
+          emitNum(out, ob, flags >> 8)
+          emit(out, ob, b")\n")
+        }
+      } else {
+        val fe = rd64(cx.ft, f * FT_SIZE + 8u64)
+        val le = nextNl(cx.batch, a, fe)
+        if (opt(cx, O_NAME)) {
+          emitPath(out, ob, cx, f)
+          emitByte(out, ob, 58u8)
+        }
+        if (mode == M_LINES_N) {
+          val lb = rd64(cx.ft, f * FT_SIZE + 24u64)
+          val num = if ((b & REL) != 0u64) { (b & ~REL) + 1u64 + carry0 + lb } else { b + lb }
+          emitNum(out, ob, num)
+          emitByte(out, ob, 58u8)
+        }
+        emitRange(out, ob, cx.batch, a, le - a)
+        emitByte(out, ob, 10u8)
+      }
+    }
+  }
+  var carry = carry0
+  if (mode == M_LINES_N) {
+    carry = if (rd64(oba, base + H_TAILIN) != 0u64) { rd64(oba, base + H_TAILNL) }
+      else { carry0 + rd64(oba, base + H_TOTALNL) }
+  }
+  (carry, lastBin, f)
+}
+
+// ---------------------------------------------------------------- reading files
+
+// Read the file `path` (relative to `fs`) of `size` bytes into the batch, shown as `disp`.
+// A walked file whose first 64 KiB hold a NUL byte is skipped; a named one is searched whole
+// and marked binary.
+fun readInto(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, path: &Bytes, size: U64, disp: Bytes, named: Bool) {
+  if (size == 0u64) { return }
+  if (size + 1u64 > BATCH_CAP) {
+    readHuge(fs, out, cx, wsa, oba, ob, path, size, disp, named)
+    return
+  }
+  if (reg(cx, R_NFILES) >= MAX_FILES || reg(cx, R_USED) + size + 1u64 > BATCH_CAP) { flushBatch(out, cx, wsa, oba, ob) }
+  val used = reg(cx, R_USED)
+  val h = fs.open(path, 0u64)
+  if (h == 0u64) {
+    openError(cx, disp)
+    return
+  }
+  var got = 0u64
+  // a walked file: its first 64 KiB first, and nothing more when they hold a NUL
+  val first = if (!named && size > BIN_PROBE) { BIN_PROBE } else { size }
+  while (got < first) decreases (first - got) {
+    val r = fs.read(h, cx.batch.sub(used + got, first - got))
+    if (r == 0u64 || r == fsFail) { break }
+    got = got + r
+  }
+  if (!named && got == first && first < size && findByteIn(cx.batch, used, used + got, 0u8) < used + got) {
+    fs.close(h)
+    return
+  }
+  while (got < size && got >= first) decreases (size - got) {
+    val r = fs.read(h, cx.batch.sub(used + got, size - got))
+    if (r == 0u64 || r == fsFail) { break }
+    got = got + r
+  }
+  fs.close(h)
+  if (got == 0u64) { return }
+  var flags = if (named) { F_NAMED } else { 0u64 }
+  if (named) {
+    val z = findByteIn(cx.batch, used, used + got, 0u8)
+    if (z < used + got) { flags = flags | F_BINARY | ((z - used) << 8) }
+  } else {
+    // a walked file with a NUL byte anywhere is skipped (docs/DESIGN.md, binary files)
+    if (findByteIn(cx.batch, used, used + got, 0u8) < used + got) { return }
+  }
+  var end = used + got
+  if (cx.batch[end - 1u64] != 10u8) {
+    cx.batch[end] = 10u8
+    end = end + 1u64
+  }
+  addFile(cx, used, end, flags, 0u64, disp)
+}
+
+fun addFile(cx: &mut Ctx, start: U64, end: U64, flags: U64, lineBase: U64, disp: Bytes) {
+  val f = reg(cx, R_NFILES)
+  wr64(cx.ft, f * FT_SIZE, start)
+  wr64(cx.ft, f * FT_SIZE + 8u64, end)
+  wr64(cx.ft, f * FT_SIZE + 16u64, flags)
+  wr64(cx.ft, f * FT_SIZE + 24u64, lineBase)
+  cx.paths.push(disp)
+  setReg(cx, R_NFILES, f + 1u64)
+  setReg(cx, R_USED, end)
+}
+
+fun openError(cx: &mut Ctx, disp: Bytes) {
+  setReg(cx, R_ERR, 1u64)
+}
+
+// A file larger than a batch: read and searched in batch-sized windows that end at a line
+// start; line numbers carry over, counts and lists are summed and printed at the end.
+fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, path: &Bytes, size: U64, disp: Bytes, named: Bool) {
+  flushBatch(out, cx, wsa, oba, ob)
+  val h = fs.open(path, 0u64)
+  if (h == 0u64) {
+    openError(cx, disp)
+    return
+  }
+  setReg(cx, R_HUGECOUNT, 0u64)
+  val mode = reg(cx, R_MODE)
+  var carryLen = 0u64
+  var lineBase = 0u64
+  var offset = 0u64
+  var first = true
+  var binary = false
+  var nulAt = 0u64
+  var guard = 0u64
+  while (guard < 1000000000u64) decreases (1000000000u64 - guard) {
+    guard = guard + 1u64
+    var fill = carryLen
+    var eof = false
+    while (fill < BATCH_CAP) decreases (BATCH_CAP - fill) {
+      val r = fs.read(h, cx.batch.sub(fill, BATCH_CAP - fill))
+      if (r == 0u64 || r == fsFail) {
+        eof = true
+        break
+      }
+      fill = fill + r
+    }
+    if (fill == 0u64) { break }
+    if (!named && findByteIn(cx.batch, 0u64, fill, 0u8) < fill) {
+      // a NUL in a walked file: the file is skipped (what an earlier window printed stays)
+      fs.close(h)
+      return
+    }
+    if (named && !binary) {
+      val z = findByteIn(cx.batch, 0u64, fill, 0u8)
+      if (z < fill) {
+        binary = true
+        nulAt = offset + z
+      }
+    }
+    first = false
+    // the window ends after its last newline (all of it at the end of the file)
+    var pieceEnd = fill
+    if (!eof) {
+      val q = findLastByteIn(cx.batch, 0u64, fill, 10u8)
+      if (q < fill) { pieceEnd = q + 1u64 }
+    }
+    var end = pieceEnd
+    if (eof && cx.batch[end - 1u64] != 10u8 && end < BATCH_CAP) {
+      cx.batch[end] = 10u8
+      end = end + 1u64
+    }
+    val flags = F_HUGE | (if (named) { F_NAMED } else { 0u64 }) | (if (binary) { F_BINARY | (nulAt << 8) } else { 0u64 })
+    // keep what follows the window's last newline
+    val rest = fill - pieceEnd
+    var keep = Bytes.zeros(rest)
+    if (rest > 0u64) { keep.copyFrom(cx.batch.sub(pieceEnd, rest)) }
+    val nl = if (mode == M_LINES_N) { countNl(cx.batch, 0u64, pieceEnd) } else { 0u64 }
+    addFile(cx, 0u64, end, flags, lineBase, disp.share())
+    flushBatch(out, cx, wsa, oba, ob)
+    lineBase = lineBase + nl
+    offset = offset + pieceEnd
+    if (rest > 0u64) { cx.batch.sub(0u64, rest).copyFrom(keep) }
+    carryLen = rest
+    if (eof) { break }
+  }
+  fs.close(h)
+  val total = reg(cx, R_HUGECOUNT)
+  if (total > 0u64) {
+    setReg(cx, R_MATCHED, 1u64)
+    if (mode == M_COUNT) { printCount(out, ob, opt(cx, O_NAME), disp, total) }
+    else if (mode == M_LIST) {
+      emit(out, ob, disp)
+      emitByte(out, ob, 10u8)
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the walk's steps
+
+// The names of the view's directory, in byte order.
+fun listDir(fs: &mut Fs): Buf<Bytes> {
+  var names = Buf<Bytes>()
+  var name = Bytes.zeros(1024u64)
+  var k = 0u64
+  while (k < 100000000u64) decreases (100000000u64 - k) {
+    val n = fs.entry(b".", k, name)
+    if (n == fsFail) { break }
+    k = k + 1u64
+    if (n > 0u64 && n <= 1024u64) {
+      var nm = Bytes.zeros(n)
+      nm.copyFrom(name.sub(0u64, n))
+      names.push(nm)
+    }
+  }
+  names
+}
+
+fun hasName(names: &Buf<Bytes>, n: &Bytes): Bool {
+  var i = 0u64
+  while (i < names.len) decreases (names.len - i) {
+    val x = names[i].share()
+    // names in byte order: past `.`-names nothing more to find
+    if (x.len > 0u64 && x[0] > 46u8) { return false }
+    if (x == n) { return true }
+    i = i + 1u64
+  }
+  false
+}
+
+// A directory entered: its ignore files loaded (rules for paths below `depth` components).
+// Returns whether it is inside a git repository.
+fun enterDir(fs: &mut Fs, cx: &mut Ctx, names: &Buf<Bytes>, depth: U64, repo0: Bool): Bool {
+  if (opt(cx, O_NOIGNORE)) { return repo0 }
+  val git = hasName(names, b".git")
+  val repo = repo0 || git
+  if (git && !repo0) {
+    // a repository's root: the global excludes and .git/info/exclude, lowest first
+    if (cx.globalIg.len > 0u64) {
+      val g = cx.globalIg.share()
+      val e = parseIgnore(g, cx.ig, reg(cx, R_IGEND), depth)
+      setReg(cx, R_IGEND, e)
+    }
+    loadIgnore(fs, cx, b".git/info/exclude", depth)
+  }
+  if (repo && hasName(names, b".gitignore")) { loadIgnore(fs, cx, b".gitignore", depth) }
+  if (hasName(names, b".ignore")) { loadIgnore(fs, cx, b".ignore", depth) }
+  if (hasName(names, b".rgignore")) { loadIgnore(fs, cx, b".rgignore", depth) }
+  repo
+}
+
+fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64) {
+  val sz = fs.fileSizeCode(name)
+  if (sz >= fsFail - 1u64 || sz == 0u64 || sz > 16777216u64) { return }
+  val h = fs.open(name, 0u64)
+  if (h == 0u64) { return }
+  var text = Bytes.zeros(sz)
+  var got = 0u64
+  while (got < sz) decreases (sz - got) {
+    val r = fs.read(h, text.sub(got, sz - got))
+    if (r == 0u64 || r == fsFail) { break }
+    got = got + r
+  }
+  fs.close(h)
+  val e = parseIgnore(text.sub(0u64, got), cx.ig, reg(cx, R_IGEND), depth)
+  setReg(cx, R_IGEND, e)
+}
+
+// What an entry of the walked directory is: skipped (hidden, ignored, neither a regular file
+// nor a directory, a symbolic link), a file (its size in R_LASTSIZE) or a directory.
+fun entryKind(fs: &mut Fs, cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
+  if (nm.len == 0u64) { return K_SKIP }
+  if (nm[0] == 46u8 && !opt(cx, O_HIDDEN)) { return K_SKIP }
+  val sz = fs.fileSizeCode(nm)
+  val file = sz < fsFail - 1u64
+  val dir = !file && fs.isDir(nm) == 1u64
+  if (!file && !dir) { return K_SKIP }
+  setReg(cx, R_LASTSIZE, sz)
+  val igEnd = reg(cx, R_IGEND)
+  if (!opt(cx, O_NOIGNORE) && igEnd > 0u64 && depth < MAX_DEPTH) {
+    val al = reg(cx, R_ABSLEN)
+    if (al + nm.len > ABS_CAP) { return K_SKIP }
+    cx.abs.sub(al, nm.len).copyFrom(nm)
+    cx.comps.storeLe32(depth * 8u64, al.truncU32())
+    cx.comps.storeLe32(depth * 8u64 + 4u64, (al + nm.len).truncU32())
+    if (verdict(cx.ig, 0u64, igEnd, cx.abs, cx.comps, depth + 1u64, dir) == 1u64) { return K_SKIP }
+  }
+  if (dir) { K_DIR } else { K_FILE }
+}
+
+// Into a directory of the walk: its name joins the path (ignore matching) and the display
+// path. Returns what to restore.
+fun pushDir(cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
+  val al = reg(cx, R_ABSLEN)
+  val dl = reg(cx, R_DISPLEN)
+  pushAbs(cx, nm, depth)
+  if (dl + nm.len + 1u64 <= ABS_CAP) {
+    cx.disp.sub(dl, nm.len).copyFrom(nm)
+    cx.disp[dl + nm.len] = 47u8
+    setReg(cx, R_DISPLEN, dl + nm.len + 1u64)
+  }
+  al | (dl << 32)
+}
+
+fun popDir(cx: &mut Ctx, save: U64) {
+  setReg(cx, R_ABSLEN, save & 0xFFFFFFFFu64)
+  setReg(cx, R_DISPLEN, save >> 32)
+}
+
+// Into an ancestor of the search root (or a walked directory): the path only.
+fun pushAbs(cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
+  val al = reg(cx, R_ABSLEN)
+  if (al + nm.len + 1u64 <= ABS_CAP && depth < MAX_DEPTH) {
+    cx.abs.sub(al, nm.len).copyFrom(nm)
+    cx.abs[al + nm.len] = 47u8
+    cx.comps.storeLe32(depth * 8u64, al.truncU32())
+    cx.comps.storeLe32(depth * 8u64 + 4u64, (al + nm.len).truncU32())
+    setReg(cx, R_ABSLEN, al + nm.len + 1u64)
+  }
+  al | (reg(cx, R_DISPLEN) << 32)
+}
+
+fun popAbs(cx: &mut Ctx, save: U64) { setReg(cx, R_ABSLEN, save & 0xFFFFFFFFu64) }
+
+fun targetComp(cx: &Ctx, depth: U64): Bytes = if (depth < cx.tgt.len) { cx.tgt[depth].share() } else { Bytes() }
+
+fun readWalked(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, nm: &Bytes, depth: U64) {
+  val dl = reg(cx, R_DISPLEN)
+  var disp = Bytes.zeros(dl + nm.len)
+  disp.sub(0u64, dl).copyFrom(cx.disp.sub(0u64, dl))
+  disp.sub(dl, nm.len).copyFrom(nm)
+  readInto(fs, out, cx, wsa, oba, ob, nm, reg(cx, R_LASTSIZE), disp, false)
+}
+
+fun deepDir(cx: &mut Ctx): U64 {
+  setReg(cx, R_DEEP, reg(cx, R_DEEP) + 1u64)
+  0u64
+}
+
+// ---------------------------------------------------------------- the command line
+
+fun isMeta(c: U8): Bool =
+  c == 92u8 || c == 46u8 || c == 43u8 || c == 42u8 || c == 63u8 || c == 40u8 || c == 41u8 ||
+  c == 124u8 || c == 91u8 || c == 93u8 || c == 123u8 || c == 125u8 || c == 94u8 || c == 36u8 ||
+  c == 35u8 || c == 38u8 || c == 45u8 || c == 126u8
+
+// The regex of -F: every metacharacter escaped.
+fun escapeFixed(p: &Bytes): Bytes {
+  var o = Bytes()
+  for (i in 0u64 until p.len) {
+    if (isMeta(p[i])) { o.push(92u8) }
+    o.push(p[i])
+  }
+  o
+}
+
+fun bytesAt(h: &Bytes, i: U64, n: &Bytes): Bool {
+  if (i > h.len || h.len - i < n.len) { return false }
+  for (k in 0u64 until n.len) { if (h[i + k] != n[k]) { return false } }
+  true
+}
+
+fun contains(h: &Bytes, n: &Bytes): Bool {
+  if (n.len == 0u64 || n.len > h.len) { return n.len == 0u64 }
+  for (i in 0u64 until h.len - n.len + 1u64) {
+    if (bytesAt(h, i, n)) { return true }
+  }
+  false
+}
+
+// `.` and `..` resolved, empty components dropped: the components of a path.
+fun pathComps(p: &Bytes): Buf<Bytes> {
+  var cs = Buf<Bytes>()
+  var i = 0u64
+  while (i <= p.len) decreases (p.len + 1u64 - i) {
+    var j = i
+    while (j < p.len) decreases (p.len - j) {
+      if (p[j] == 47u8) { break }
+      j = j + 1u64
+    }
+    var c = Bytes.zeros(j - i)
+    c.copyFrom(p.sub(i, j - i))
+    if (c.len == 0u64 || c == b".") { }
+    else if (c == b"..") { if (cs.len > 0u64) { val x = cs.pop() } }
+    else { cs.push(c) }
+    i = j + 1u64
+  }
+  cs
+}
+
+fun joinComps(cs: &Buf<Bytes>, from: U64): Bytes {
+  var o = Bytes()
+  for (k in from until cs.len) {
+    if (k > from) { o.push(47u8) }
+    o.append(cs[k].share())
+  }
+  o
+}
+
+// A path argument from the root of the view: below the working directory unless absolute
+// (with CLEVER_ROOT=/ the view's root is the file system's).
+fun fullPath(p: &Bytes, cwd: &Bytes, atSlash: Bool): Bytes {
+  var full = Bytes()
+  if (atSlash && !(p.len > 0u64 && p[0] == 47u8)) {
+    full.append(cwd)
+    full.push(47u8)
+  }
+  full.append(p)
+  full
+}
+
+fun usage(err: &mut Out) {
+  err.println(b"usage: clever-rg [-i] [-F] [-w] [-c] [-l] [-n] [-N] [-H] [--no-filename] [-j N] [--hidden] [--no-ignore] PATTERN [PATH ...]")
+}
+
+fun parseNum(b: &Bytes): U64 {
+  var v = 0u64
+  for (i in 0u64 until b.len) {
+    val c = b[i]
+    if (c < 48u8 || c > 57u8 || v > 100000u64) { return 0u64 }
+    v = v * 10u64 + (c - 48u8).toU64()
+  }
+  v
+}
+
+@limits(heap = 8192 MiB)
+partial fun main(io: Io): U8 {
+  val (out, err, inp, fs, clock, rng, net, args) = io
+  var ci = false
+  var fixed = false
+  var word = false
+  var mode = M_LINES
+  var lineNo = false
+  var forceName = 0u64          // 1: -H, 2: --no-filename
+  var tasks = 24u64
+  var opts = 0u64
+  var pattern = Bytes()
+  var havePat = false
+  var paths = Buf<Bytes>()
+  val envThreads = args.env(b"CLEVER_THREADS") ?: Bytes()
+  if (envThreads.len > 0u64) {
+    val t = parseNum(envThreads)
+    if (t > 0u64) { tasks = t }
+  }
+  var count = false
+  var list = false
+  var i = 0u64
+  var dashdash = false
+  while (i < args.len()) decreases (args.len() - i) {
+    val a = args.bytes(i)
+    i = i + 1u64
+    if (!dashdash && a.len > 1u64 && a[0] == 45u8) {
+      if (a == b"--") { dashdash = true }
+      else if (a == b"--hidden") { opts = opts | O_HIDDEN }
+      else if (a == b"--no-ignore" || a == b"-u") { opts = opts | O_NOIGNORE }
+      else if (a == b"--no-filename") { forceName = 2u64 }
+      else if (a == b"--with-filename") { forceName = 1u64 }
+      else if (a == b"--count") { count = true }
+      else if (a == b"--files-with-matches") { list = true }
+      else if (a == b"--line-number") { lineNo = true }
+      else if (a == b"--no-line-number") { lineNo = false }
+      else if (a == b"--ignore-case") { ci = true }
+      else if (a == b"--fixed-strings") { fixed = true }
+      else if (a == b"--word-regexp") { word = true }
+      else if (a == b"--threads" || a == b"-j") {
+        if (i >= args.len()) { usage(err); return 2u8 }
+        val t = parseNum(args.bytes(i))
+        i = i + 1u64
+        if (t > 0u64) { tasks = t }
+      } else if (a == b"-e" || a == b"--regexp") {
+        if (i >= args.len()) { usage(err); return 2u8 }
+        pattern = args.bytes(i)
+        havePat = true
+        i = i + 1u64
+      } else if (a[1] != 45u8) {
+        // short flags, possibly combined (-in), -jN
+        var k = 1u64
+        while (k < a.len) decreases (a.len - k) {
+          val c = a[k]
+          k = k + 1u64
+          if (c == 105u8) { ci = true }
+          else if (c == 70u8) { fixed = true }
+          else if (c == 119u8) { word = true }
+          else if (c == 99u8) { count = true }
+          else if (c == 108u8) { list = true }
+          else if (c == 110u8) { lineNo = true }
+          else if (c == 78u8) { lineNo = false }
+          else if (c == 72u8) { forceName = 1u64 }
+          else if (c == 106u8) {
+            val t = parseNum(a.sub(k, a.len - k))
+            if (t > 0u64) { tasks = t }
+            k = a.len
+          } else {
+            usage(err)
+            return 2u8
+          }
+        }
+      } else {
+        usage(err)
+        return 2u8
+      }
+    } else if (!havePat) {
+      pattern = a
+      havePat = true
+    } else {
+      paths.push(a)
+    }
+  }
+  if (!havePat) {
+    usage(err)
+    return 2u8
+  }
+  if (list) { mode = M_LIST } else if (count) { mode = M_COUNT } else if (lineNo) { mode = M_LINES_N }
+  // the regex: ripgrep's line semantics (see docs/DESIGN.md)
+  if (contains(pattern, b"\n") || (!fixed && contains(pattern, b"\\n"))) {
+    err.println(b"clever-rg: the literal \"\\n\" is not allowed in a regex")
+    return 2u8
+  }
+  var re = if (fixed) { escapeFixed(pattern) } else { pattern.share() }
+  if (word) {
+    var w = Bytes()
+    w.append(b"\\b{start-half}(?:")
+    w.append(re)
+    w.append(b")\\b{end-half}")
+    re = w
+  }
+  if (!fixed && (contains(pattern, b"\\A") || contains(pattern, b"\\z") || contains(pattern, b"(?-"))) {
+    opts = opts | O_PERLINE
+  }
+  val flags = 32u32 | 2u32 | (if (ci) { 1u32 } else { 0u32 })
+  var cbuf = Bytes.zeros(clever_regex_compile_size())
+  val plen = clever_regex_compile(cbuf, re, flags)
+  if (clever_regex_is_error(plen)) {
+    val msg = "clever-rg: regex parse error (code ${clever_regex_error_code(plen)})"
+    err.println(msg.utf8)
+    return 2u8
+  }
+  var prog = Bytes.zeros(plen)
+  prog.copyFrom(cbuf.sub(0u64, plen))
+  val wsl = clever_regex_ws_size(prog)
+  if (wsl > WS_CHUNK) {
+    err.println(b"clever-rg: the regex needs a workspace too large for a task")
+    return 2u8
+  }
+  if (tasks > 256u64) { tasks = 256u64 }
+  // where paths start: the file system root when CLEVER_ROOT is `/` (absolute paths, parent
+  // ignore files), else the current directory
+  val rootEnv = args.env(b"CLEVER_ROOT") ?: Bytes()
+  val atSlash = rootEnv == b"/"
+  var cwd = Bytes()
+  if (atSlash) { cwd = args.env(b"PWD") ?: Bytes() }
+  var globalIg = Bytes()
+  if (atSlash && (opts & O_NOIGNORE) == 0u64) {
+    var gpath = Bytes()
+    val xdg = args.env(b"XDG_CONFIG_HOME") ?: Bytes()
+    val home = args.env(b"HOME") ?: Bytes()
+    if (xdg.len > 0u64) {
+      gpath.append(xdg)
+      gpath.append(b"/git/ignore")
+    } else if (home.len > 0u64) {
+      gpath.append(home)
+      gpath.append(b"/.config/git/ignore")
+    }
+    if (gpath.len > 0u64) {
+      val gp = joinComps(pathComps(gpath), 0u64)
+      val gs = fs.fileSizeCode(gp)
+      if (gs < fsFail - 1u64 && gs > 0u64 && gs < 16777216u64) {
+        val h = fs.open(gp, 0u64)
+        if (h != 0u64) {
+          globalIg = Bytes.zeros(gs)
+          var got = 0u64
+          while (got < gs) decreases (gs - got) {
+            val r = fs.read(h, globalIg.sub(got, gs - got))
+            if (r == 0u64 || r == fsFail) { break }
+            got = got + r
+          }
+          fs.close(h)
+        }
+      }
+    }
+  }
+  val noPath = paths.len == 0u64
+  if (noPath) { paths.push(b".") }
+  var wsa = Bytes.zeros(WS_CHUNK * tasks)
+  var oba = Bytes.zeros(TASK_BYTES * tasks)
+  var ob = Bytes.zeros(OBUF_CAP + 8u64)
+  var cx = Ctx(prog, Bytes.zeros(BATCH_CAP + 64u64), Bytes.zeros(MAX_FILES * FT_SIZE + 64u64), Buf<Bytes>(),
+    Bytes.zeros(IG_CAP), Bytes.zeros(ABS_CAP + 64u64), Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
+    Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64), Bytes.zeros(MAX_FILES * 8u64 + 64u64))
+  setReg(cx, R_MODE, mode)
+  setReg(cx, R_TASKS, tasks)
+  // file names: several paths or a directory, unless -H / --no-filename say
+  var anyDir = false
+  for (k in 0u64 until paths.len) {
+    val p = paths[k].share()
+    val cs = pathComps(fullPath(p, cwd, atSlash))
+    val fp = joinComps(cs, 0u64)
+    if (p.len > 0u64 && p[0] == 47u8 && !atSlash) { }
+    else if (cs.len == 0u64 || fs.isDir(fp) == 1u64) { anyDir = true }
+  }
+  var withName = paths.len > 1u64 || anyDir
+  if (forceName == 1u64) { withName = true } else if (forceName == 2u64) { withName = false }
+  if (withName) { opts = opts | O_NAME }
+  setReg(cx, R_OPTS, opts)
+  for (k in 0u64 until paths.len) {
+    val p = paths[k].share()
+    // the path from the root of the view
+    val full = fullPath(p, cwd, atSlash)
+    if (!atSlash && p.len > 0u64 && p[0] == 47u8) {
+      err.write(b"clever-rg: ")
+      err.write(p)
+      err.println(b": absolute paths need CLEVER_ROOT=/")
+      setReg(cx, R_ERR, 1u64)
+    } else {
+      val cs = pathComps(full)
+      val fp = joinComps(cs, 0u64)
+      val isDirArg = cs.len == 0u64 || fs.isDir(fp) == 1u64
+      if (isDirArg) {
+        // the display prefix: as given, then `/` (nothing for the implicit `.`)
+        var dp = Bytes()
+        if (!noPath) {
+          dp.append(p)
+          if (p.len > 0u64 && p[p.len - 1u64] != 47u8) { dp.push(47u8) }
+        }
+        cx.disp.sub(0u64, dp.len).copyFrom(dp)
+        setReg(cx, R_DISPLEN, dp.len)
+        setReg(cx, R_ABSLEN, 0u64)
+        setReg(cx, R_IGEND, 0u64)
+        cx.tgt.clear()
+        for (c in 0u64 until cs.len) { cx.tgt.push(cs[c].share()) }
+        setReg(cx, R_NTARGET, cx.tgt.len)
+        val r = descend64(fs, out, cx, wsa, oba, ob, 0u64, false)
+      } else {
+        val sz = fs.fileSizeCode(fp)
+        if (sz >= fsFail - 1u64) {
+          err.write(b"clever-rg: ")
+          err.write(p)
+          err.println(b": No such file or directory (os error 2)")
+          setReg(cx, R_ERR, 1u64)
+        } else {
+          readInto(fs, out, cx, wsa, oba, ob, fp, sz, p.share(), true)
+        }
+      }
+    }
+  }
+  flushBatch(out, cx, wsa, oba, ob)
+  flushOut(out, ob)
+  if (reg(cx, R_DEEP) > 0u64) {
+    err.println(b"clever-rg: directories nested deeper than 64 levels below a search root were skipped")
+  }
+  if (reg(cx, R_MATCHED) != 0u64) { 0u8 } else if (reg(cx, R_ERR) != 0u64) { 2u8 } else { 1u8 }
+}

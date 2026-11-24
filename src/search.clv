@@ -1,0 +1,194 @@
+package rg
+
+import rgcore.{nextNl, lineStartOf, countNl}
+import regex.{clever_regex_find_at}
+
+// The search of one byte range of a batch: what one `par for` task does. A batch is the
+// contents of files one after another, each ending in `\n` (the reader adds one when a file
+// lacks it); the file table `ft` holds 32 bytes per file: start, end, flags, the number of
+// newlines before this piece of the file (a file larger than a batch comes in pieces).
+//
+// A range [lo, hi) starts at a line start and ends at one (or the batch end). The task finds
+// the lines with a match and writes records into `o`: after a header of TASK_HDR bytes,
+// REC_SIZE bytes each, at most REC_CAP of them. When they are full it stops at a line start
+// and says where (`H_STOP`); the main thread searches the rest.
+//
+// The line rule (docs/DESIGN.md): the buffer is searched with `(?m)`; a match that holds no
+// `\n` makes its line a match; one that crosses lines is checked against its first line alone.
+// `perLine` searches every line alone (patterns with `\A`, `\z` or a `(?-..)` group).
+
+const REC_CAP: U64 = 131072u64
+const REC_SIZE: U64 = 16u64
+const TASK_HDR: U64 = 80u64
+const TASK_BYTES: U64 = 2097232u64          // TASK_HDR + REC_CAP * REC_SIZE
+const H_NREC: U64 = 0u64
+const H_STOP: U64 = 8u64
+const H_TOTALNL: U64 = 16u64
+const H_TAILNL: U64 = 24u64
+const H_TAILIN: U64 = 32u64                 // 1 when the range's last file starts inside it
+const H_LO: U64 = 40u64
+const H_HI: U64 = 48u64
+const H_SPAN: U64 = 56u64                   // 16 bytes: the span of the last match
+const FT_SIZE: U64 = 32u64
+const REL: U64 = 0x8000000000000000u64      // a line number relative to the range start
+
+// modes
+const M_LINES: U64 = 0u64
+const M_LINES_N: U64 = 1u64
+const M_COUNT: U64 = 2u64
+const M_LIST: U64 = 3u64
+
+inline fun rd64(b: &Bytes, at: U64): U64 =
+  if (at <= b.len && b.len - at >= 8u64) { b.loadLe64(at) } else { 0u64 }
+inline fun wr64(b: &mut Bytes, at: U64, v: U64) {
+  if (at <= b.len && b.len - at >= 8u64) { b.storeLe64(at, v) }
+}
+
+inline fun ftStart(ft: &Bytes, f: U64): U64 = rd64(ft, f *% FT_SIZE)
+inline fun ftEnd(ft: &Bytes, f: U64): U64 = rd64(ft, f *% FT_SIZE +% 8u64)
+
+// The file holding position p: the last f with start <= p (binary search; 0 when none).
+@noabort(strict)
+fun fileOf(ft: &Bytes, nfiles: U64, p: U64): U64 {
+  var lo = 0u64
+  var hi = nfiles
+  // (each step halves hi - lo: 64 steps cover any range)
+  var fuel = 64u64
+  while (fuel > 0u64 && lo < hi && hi - lo > 1u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val mid = lo + (hi - lo) / 2u64
+    if (ftStart(ft, mid) <= p) { lo = mid } else { hi = mid }
+  }
+  lo
+}
+
+// Does line hay[ls, le) (without its `\n`) hold a match, searched alone?
+@noabort(strict)
+fun lineAlone(prog: &Bytes, hay: &Bytes, ls: U64, le: U64, o: &mut Bytes, ws: &mut Bytes): Bool {
+  if (ls > le || le > hay.len || o.len < H_SPAN + 16u64) { return false }
+  clever_regex_find_at(prog, hay.sub(ls, le - ls), 0u64, o.sub(H_SPAN, 16u64), ws) == 1u64
+}
+
+// The next line in [at, hi) holding a match: its start, or hi when there is none.
+@noabort(strict)
+fun nextMatchLine(prog: &Bytes, hay: &Bytes, at0: U64, hi: U64, perLine: Bool, o: &mut Bytes, ws: &mut Bytes): U64 {
+  var at = at0
+  var fuel = hi -% at0 +% 1u64
+  while (at < hi && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    if (perLine) {
+      val le = nextNl(hay, at, hi)
+      if (lineAlone(prog, hay, at, le, o, ws)) { return at }
+      at = le +% 1u64
+    } else {
+      // the range alone (every line of it ends before hi, so no line's match is lost; a
+      // search of the whole batch would scan past hi when nothing matches)
+      if (hi > hay.len || o.len < H_SPAN + 16u64 ||
+          clever_regex_find_at(prog, hay.sub(0u64, hi), at, o.sub(H_SPAN, 16u64), ws) != 1u64) { return hi }
+      val s = rd64(o, H_SPAN)
+      val e = rd64(o, H_SPAN + 8u64)
+      if (s >= hi) { return hi }
+      val ls = lineStartOf(hay, at, s)
+      val le = nextNl(hay, s, hi)
+      // a match inside one line, or its first line on its own
+      if (e <= le || lineAlone(prog, hay, ls, le, o, ws)) { return ls }
+      at = le +% 1u64
+    }
+  }
+  hi
+}
+
+// The task: lines with a match in hay[lo, hi), records into `o` (see above).
+@noabort(strict)
+fun searchRange(prog: &Bytes, hay: &Bytes, ft: &Bytes, nfiles: U64, lo: U64, hi: U64, mode: U64,
+    perLine: Bool, o: &mut Bytes, ws: &mut Bytes) {
+  var n = 0u64
+  var at = lo
+  var f = fileOf(ft, nfiles, lo)
+  var fEnd = ftEnd(ft, f)
+  // line numbers: newlines in [lo, pos), and the same at the current file's start
+  var pos = lo
+  var nl = 0u64
+  var fileNl = 0u64
+  var fileIn = ftStart(ft, f) >= lo
+  var cnt = 0u64
+  var fuel = hi -% lo +% 2u64
+  while (at < hi && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    if (n >= REC_CAP) { break }
+    val ls = nextMatchLine(prog, hay, at, hi, perLine, o, ws)
+    if (ls >= hi) {
+      at = hi
+      break
+    }
+    // the file of the line (files only move forward)
+    if (ls >= fEnd) {
+      if (mode == M_COUNT && cnt > 0u64) {
+        wr64(o, TASK_HDR +% n *% REC_SIZE, f)
+        wr64(o, TASK_HDR +% n *% REC_SIZE +% 8u64, cnt)
+        n = n + 1u64
+        cnt = 0u64
+      }
+      f = fileOf(ft, nfiles, ls)
+      fEnd = ftEnd(ft, f)
+      fileIn = ftStart(ft, f) >= lo
+      if (mode == M_LINES_N && fileIn) {
+        nl = nl +% countNl(hay, pos, ftStart(ft, f))
+        pos = ftStart(ft, f)
+        fileNl = nl
+      }
+    }
+    if (n >= REC_CAP) { break }
+    val le = nextNl(hay, ls, hi)
+    if (mode == M_LINES) {
+      wr64(o, TASK_HDR +% n *% REC_SIZE, ls)
+      n = n + 1u64
+      at = le +% 1u64
+    } else if (mode == M_LINES_N) {
+      nl = nl +% countNl(hay, pos, ls)
+      pos = ls
+      val num = if (fileIn) { (nl -% fileNl) +% 1u64 } else { REL | nl }
+      wr64(o, TASK_HDR +% n *% REC_SIZE, ls)
+      wr64(o, TASK_HDR +% n *% REC_SIZE +% 8u64, num)
+      n = n + 1u64
+      at = le +% 1u64
+    } else if (mode == M_COUNT) {
+      cnt = cnt +% 1u64
+      at = le +% 1u64
+    } else {
+      // a list: one record per file, then on to its end
+      wr64(o, TASK_HDR +% n *% REC_SIZE, f)
+      wr64(o, TASK_HDR +% n *% REC_SIZE +% 8u64, 1u64)
+      n = n + 1u64
+      at = if (fEnd > le) { fEnd } else { le +% 1u64 }
+    }
+  }
+  if (mode == M_COUNT && cnt > 0u64 && n < REC_CAP) {
+    wr64(o, TASK_HDR +% n *% REC_SIZE, f)
+    wr64(o, TASK_HDR +% n *% REC_SIZE +% 8u64, cnt)
+    n = n + 1u64
+  } else if (mode == M_COUNT && cnt > 0u64) {
+    // no room for the last count: stop before the lines it counted, they are searched again
+    at = lo
+    n = 0u64
+  }
+  wr64(o, H_LO, lo)
+  wr64(o, H_HI, hi)
+  wr64(o, H_NREC, n)
+  wr64(o, H_STOP, if (at > hi) { hi } else { at })
+  if (mode == M_LINES_N) {
+    val stop = if (at > hi) { hi } else { at }
+    val total = nl +% countNl(hay, pos, stop)
+    wr64(o, H_TOTALNL, total)
+    // the newlines of the last file's piece in this range
+    val lf = if (stop > lo) { fileOf(ft, nfiles, stop -% 1u64) } else { f }
+    val lfs = ftStart(ft, lf)
+    if (lfs >= lo && stop > lo) {
+      wr64(o, H_TAILNL, countNl(hay, lfs, stop))
+      wr64(o, H_TAILIN, 1u64)
+    } else {
+      wr64(o, H_TAILNL, total)
+      wr64(o, H_TAILIN, 0u64)
+    }
+  }
+}
