@@ -87,8 +87,10 @@ clever-rg answers what ripgrep 15.2.0 answers with its defaults (checked on prob
 - **Files.** Hidden files and directories (`.` names) are skipped; `.gitignore` (inside a git
   repository: a `.git` in the directory or a parent), `.git/info/exclude`, the global
   excludes file (`$XDG_CONFIG_HOME/git/ignore` or `~/.config/git/ignore`), `.ignore` and
-  `.rgignore` are respected, deeper files first and the last matching line of a file
-  winning; files in parent directories of the search root count too. Symbolic links are not
+  `.rgignore` are respected in ripgrep's order: a higher kind decides first (`.rgignore`
+  over `.ignore` over `.gitignore` over `.git/info/exclude` over the global file, at any
+  depth), then within a kind the deepest file with a matching rule and its last matching
+  line; files in parent directories of the search root count too. Symbolic links are not
   followed. Paths named on the command line are searched even when ignored.
 - **Binary files.** A file found by the walk that holds a NUL byte is skipped silently.
   ripgrep reads 64 KiB buffers and stops at the first buffer holding a NUL: a NUL in the first

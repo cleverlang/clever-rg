@@ -8,7 +8,12 @@ package rgcore
 // bytes, `?` one byte, `[..]` a set, `\` escapes). A pattern with a slash at its start or in
 // its middle is anchored at the directory of its ignore file; otherwise it matches the last
 // component (the file name) at any depth. A trailing `/` restricts it to directories, a
-// leading `!` negates it, and the last matching rule decides.
+// leading `!` negates it.
+//
+// Which rule decides (ripgrep's order, its `ignore` crate): ignore files of a higher kind
+// first, `.rgignore` over `.ignore` over `.gitignore` over `.git/info/exclude` over the
+// global excludes file, whatever their depth; within one kind the deepest file with a
+// matching rule, and in it the last matching line.
 //
 // Matching the components of an anchored rule is a bit-parallel automaton over pattern
 // components: bit j means "the first j components matched". Its step is a few word
@@ -18,7 +23,8 @@ package rgcore
 //
 // Arena layout (every field a little-endian U32, `wr`/`rd` guarded: no trap):
 //   rule: [len][flags][base][ncomp] then ncomp components [kind][len] + bytes (padded to 4)
-//   flags: NEG 1, DIRONLY 2, ANCHORED 4; kind: GLOB 1, DSTAR 2, ANY 3 (one whole component)
+//   flags: NEG 1, DIRONLY 2, ANCHORED 4, the file's kind << 8 (K_GLOBAL 0 .. K_RGIGNORE 4);
+//   component kind: GLOB 1, DSTAR 2, ANY 3 (one whole component)
 
 const R_NEG: U64 = 1u64
 const R_DIRONLY: U64 = 2u64
@@ -28,6 +34,11 @@ const C_DSTAR: U64 = 2u64
 const C_ANY: U64 = 3u64
 const MAX_COMP: U64 = 63u64
 const RULE_HDR: U64 = 16u64
+const K_GLOBAL: U64 = 0u64
+const K_EXCLUDE: U64 = 1u64
+const K_GITIGNORE: U64 = 2u64
+const K_IGNORE: U64 = 3u64
+const K_RGIGNORE: U64 = 4u64
 
 inline fun rdb(b: &Bytes, at: U64): U64 = if (at < b.len) { b[at].toU64() } else { 0u64 }
 inline fun rd32g(b: &Bytes, at: U64): U64 =
@@ -178,7 +189,7 @@ const NO_STAR: U64 = 0xFFFFFFFFFFFFFFFFu64
 // `base` (its number of path components below the root): the end of what was written
 // (`at` when nothing fits). Lines are split at `\n` (a `\r` before it is dropped).
 @noabort(strict)
-fun parseIgnore(text: &Bytes, ar: &mut Bytes, at: U64, base: U64): U64 {
+fun parseIgnore(text: &Bytes, ar: &mut Bytes, at: U64, base: U64, kind: U64): U64 {
   var w = at
   var i = 0u64
   var fuel = text.len +% 1u64
@@ -191,7 +202,7 @@ fun parseIgnore(text: &Bytes, ar: &mut Bytes, at: U64, base: U64): U64 {
     }
     var le = e
     if (le > i && rdb(text, le -% 1u64) == 13u64) { le = le -% 1u64 }
-    val r = parseLine(text, i, le, ar, w, base)
+    val r = parseLine(text, i, le, ar, w, base, kind)
     w = r
     i = e +% 1u64
   }
@@ -201,7 +212,7 @@ fun parseIgnore(text: &Bytes, ar: &mut Bytes, at: U64, base: U64): U64 {
 // One line of an ignore file: a rule written at `w` (the new end), or `w` for a blank line, a
 // comment, or no room.
 @noabort(strict)
-fun parseLine(t: &Bytes, ls: U64, le0: U64, ar: &mut Bytes, w: U64, base: U64): U64 {
+fun parseLine(t: &Bytes, ls: U64, le0: U64, ar: &mut Bytes, w: U64, base: U64, kind: U64): U64 {
   var s = ls
   var le = le0
   if (s >= le) { return w }
@@ -291,7 +302,7 @@ fun parseLine(t: &Bytes, ls: U64, le0: U64, ar: &mut Bytes, w: U64, base: U64): 
   // an unanchored rule matches the file name only: one component
   if ((flags & R_ANCHORED) == 0u64 && n != 1u64) { return w }
   wr32g(ar, hdr, o -% hdr)
-  wr32g(ar, hdr +% 4u64, flags)
+  wr32g(ar, hdr +% 4u64, flags | ((kind & 255u64) << 8))
   wr32g(ar, hdr +% 8u64, base)
   wr32g(ar, hdr +% 12u64, n)
   o
@@ -359,22 +370,37 @@ fun ruleMatches(ar: &Bytes, r: U64, s: &Bytes, comps: &Bytes, np: U64, isDir: Bo
 }
 
 // The verdict of the rules in ar[from, to) for a path: 0 no rule matches, 1 ignored, 2
-// whitelisted (a negated rule matched last).
+// whitelisted (a negated rule decided). Rules are in order of depth (shallow first), so the
+// last match of a kind is its deepest file's last matching line; the highest kind with a
+// match decides.
 @noabort(strict)
 fun verdict(ar: &Bytes, from: U64, to: U64, s: &Bytes, comps: &Bytes, np: U64, isDir: Bool): U64 {
-  var v = 0u64
+  // two bits per kind: 0 none, 1 ignore, 2 whitelist
+  var vs = 0u64
   var r = from
   var fuel = to -% from +% 1u64
   while (r < to && fuel > 0u64) decreases (fuel) {
-    fuel = fuel -% 1u64
+    fuel = fuel - 1u64
     val len = rd32g(ar, r)
-    if (len < RULE_HDR) { return v }
+    if (len < RULE_HDR) { return decide(vs) }
     if (ruleMatches(ar, r, s, comps, np, isDir)) {
-      v = if ((rd32g(ar, r +% 4u64) & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+      val flags = rd32g(ar, r +% 4u64)
+      val k = ((flags >> 8) & 7u64) *% 2u64
+      val v = if ((flags & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+      vs = (vs & ~(3u64 << (k & 63u64))) | (v << (k & 63u64))
     }
     r = r +% len
   }
-  v
+  decide(vs)
+}
+
+// The verdict of the highest kind that matched (two bits per kind, kind 4 highest).
+fun decide(vs: U64): U64 {
+  if (((vs >> 8) & 3u64) != 0u64) { (vs >> 8) & 3u64 }
+  else if (((vs >> 6) & 3u64) != 0u64) { (vs >> 6) & 3u64 }
+  else if (((vs >> 4) & 3u64) != 0u64) { (vs >> 4) & 3u64 }
+  else if (((vs >> 2) & 3u64) != 0u64) { (vs >> 2) & 3u64 }
+  else { vs & 3u64 }
 }
 
 // ---------------------------------------------------------------- laws
@@ -404,4 +430,15 @@ law closure_idempotent(s: U64, z: U64):
 // Set membership of a byte range is the two comparisons.
 law in_range_exact(c: U64, lo: U64, hi: U64):
   inRange(c, lo, hi) == (c >= lo && c <= hi)
+  proof by bv
+
+// The decision is the verdict of the highest kind that matched: a `.rgignore` match (kind 4)
+// overrides every lower kind's.
+law decide_highest(vs: U64):
+  !(((vs >> 8) & 3u64) != 0u64) || decide(vs) == ((vs >> 8) & 3u64)
+  proof by bv
+
+// With no match of any kind there is no verdict.
+law decide_none(vs: U64):
+  !((vs & 1023u64) == 0u64) || decide(vs) == 0u64
   proof by bv

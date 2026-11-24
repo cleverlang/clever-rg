@@ -1,6 +1,6 @@
 package rg
 
-import rgcore.{parseIgnore, verdict, findByteIn, findLastByteIn, nextNl, lineStartAtOrAfter, countNl}
+import rgcore.{parseIgnore, verdict, K_GLOBAL, K_EXCLUDE, K_GITIGNORE, K_IGNORE, K_RGIGNORE, findByteIn, findLastByteIn, nextNl, lineStartAtOrAfter, countNl}
 import regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_size, clever_regex_is_error, clever_regex_error_code}
 
 // clever-rg: `clever-rg [OPTIONS] PATTERN [PATH...]`, ripgrep's defaults and output (when its
@@ -477,18 +477,18 @@ fun enterDir(fs: &mut Fs, cx: &mut Ctx, names: &Buf<Bytes>, depth: U64, repo0: B
     // a repository's root: the global excludes and .git/info/exclude, lowest first
     if (cx.globalIg.len > 0u64) {
       val g = cx.globalIg.share()
-      val e = parseIgnore(g, cx.ig, reg(cx, R_IGEND), depth)
+      val e = parseIgnore(g, cx.ig, reg(cx, R_IGEND), depth, K_GLOBAL)
       setReg(cx, R_IGEND, e)
     }
-    loadIgnore(fs, cx, b".git/info/exclude", depth)
+    loadIgnore(fs, cx, b".git/info/exclude", depth, K_EXCLUDE)
   }
-  if (repo && hasName(names, b".gitignore")) { loadIgnore(fs, cx, b".gitignore", depth) }
-  if (hasName(names, b".ignore")) { loadIgnore(fs, cx, b".ignore", depth) }
-  if (hasName(names, b".rgignore")) { loadIgnore(fs, cx, b".rgignore", depth) }
+  if (repo && hasName(names, b".gitignore")) { loadIgnore(fs, cx, b".gitignore", depth, K_GITIGNORE) }
+  if (hasName(names, b".ignore")) { loadIgnore(fs, cx, b".ignore", depth, K_IGNORE) }
+  if (hasName(names, b".rgignore")) { loadIgnore(fs, cx, b".rgignore", depth, K_RGIGNORE) }
   repo
 }
 
-fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64) {
+fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64, kind: U64) {
   val sz = fs.fileSizeCode(name)
   if (sz >= fsFail - 1u64 || sz == 0u64 || sz > 16777216u64) { return }
   val h = fs.open(name, 0u64)
@@ -501,7 +501,7 @@ fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64) {
     got = got + r
   }
   fs.close(h)
-  val e = parseIgnore(text.sub(0u64, got), cx.ig, reg(cx, R_IGEND), depth)
+  val e = parseIgnore(text.sub(0u64, got), cx.ig, reg(cx, R_IGEND), depth, kind)
   setReg(cx, R_IGEND, e)
 }
 
