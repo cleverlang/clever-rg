@@ -19,8 +19,13 @@ skips hidden and binary files, and searches every batch of files on all cores wi
   reading, output, the generated walker) is not `@noabort`: `clever checks` leaves 344
   distinct trap sites in it and the capability model code (140 in clever-rg's own functions), so a violated check there ends
   the process with a trap, never undefined behaviour.
-- **Kernel-proven laws.** 15 laws are proven by the Clever kernel (`proof by bv`). They
-  cover the word-level steps the loops are built from, not the loops, which are tested:
+- **Kernel-proven laws.** 15 laws are `proven (clever kernel)` by `proof by bv`, from an
+  empty proof cache in the gate. Each claim is bit-blasted, CaDiCaL refutes its negation, and
+  Lean's verified checker checks the LRAT certificate; the translation of a word claim from
+  Core is proven in Lean (cleverlang's `docs/guides/PROOF_STATUS.md`). They are not Lean
+  proofs of the laws themselves: a second proof in Lean (`clever prove --via lean`) ran past
+  12 GB on `core/lines.clv` and was stopped. They cover the word-level steps the loops are
+  built from, not the loops, which are tested:
   - the exact newline mask of a word, word and block newline counts, and the population count;
   - the first and last newline of a word, and its first NUL (newline-boundary slicing, binary
     detection);
@@ -36,7 +41,7 @@ skips hidden and binary files, and searches every batch of files on all cores wi
 
 ```sh
 tools/build.sh                         # out/clever-rg (strict translation validation, --require-noabort)
-bin/clever-rg -n 'fn\s+\w+' src        # or: CLEVER_ROOT=/ out/clever-rg ...
+bin/clever-rg -n 'fn\s+\w+' src        # or: CLEVER_ROOT=/ out/clever-rg ... (see Directories below)
 ```
 
 `clever-rg [OPTIONS] PATTERN [PATH ...]` with `-i`, `-F`, `-w`, `-c`, `-l`, `-n`, `-N`,
@@ -70,9 +75,16 @@ stay below it.
   - a directory that cannot be listed is reported as `cannot be read`.
 
   ripgrep names the OS error. clever-rg prints its messages after the results.
-- **Directories.** One directory fd is pinned per directory visited (the `Fs` runtime has no
-  way to close one), so `ulimit -n` bounds the number of directories. Directories nested more
-  than 64 levels below a search root are skipped, with a message.
+- **Symbolic links named on the command line are not followed** (`Fs` opens no link):
+  clever-rg reports them and exits 2, where ripgrep searches their targets. Links found by the
+  walk are skipped, as in ripgrep.
+- **Directories.** One descriptor stays open per directory visited (the `Fs` runtime has no
+  way to close one), so the soft limit on open files bounds the directories a search can
+  visit; a directory past it is reported and gives exit status 2. `bin/clever-rg` raises the
+  soft limit as far as the hard limit allows. `out/clever-rg` run directly from a shell at
+  macOS's common default of 256 fails on larger trees: the 1,425-directory benchmark tree
+  reports 19 directories it could not open. Directories nested more than 64 levels below a
+  search root are skipped, with a message.
 - **Configuration.** Only the default global excludes path is read
   (`$XDG_CONFIG_HOME/git/ignore`, else `~/.config/git/ignore`), not `core.excludesFile`.
 - **Not built:** `-o`, context lines, multiline search, `-g` globs, file types, encodings

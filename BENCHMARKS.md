@@ -3,6 +3,10 @@
 clever-rg against ripgrep 15.2.0 (Homebrew), whole-process wall time, on an Apple M5 Max
 (18 cores), files in the page cache. clever-rg at b97d4ab, src tree b2c16a4; raw log
 `bench/results/round3-2026-11-24.txt`, made by `bench/bench.py CORPUS 5 5` under the host lock.
+The commit after it changes only what follows a failed open (a walked symbolic link is
+skipped, a named one reported) and `bin/clever-rg`; no row reaches either (the rows run
+`out/clever-rg`, and at `b97d4ab` a walked link gave exit status 2, which would have failed
+the rows' output check).
 Reproduce: `bench/corpus.py DIR`, then `bench/bench.py DIR 5 5 > LOG` under
 `../cleverlang/tools/heavy.sh`, then `bench/bench.py --report LOG`.
 

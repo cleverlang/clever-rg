@@ -267,6 +267,10 @@ def error_cases():
             os.chmod(f, 0o755)
     for f, t in (("ok.txt", "foo\n"), ("secret.txt", "foo\n"), ("locked/in.txt", "foo\n")):
         open(os.path.join(w, f), "w").write(t)
+    # symbolic links the walk skips (as ripgrep's): to a file, to a directory, dangling
+    for name, target in (("link.txt", "ok.txt"), ("linkdir", "empty"), ("dangling.txt", "nowhere.txt")):
+        if not os.path.lexists(os.path.join(w, name)):
+            os.symlink(target, os.path.join(w, name))
     open(os.path.join(d, "nl.txt"), "w").write("a\nb\nab\nanb\n")
     long = os.path.join(d, "long.txt")
     if not os.path.exists(long):
@@ -278,7 +282,8 @@ def error_cases():
     os.chmod(locked, 0)
     try:
         for o in (["-c", "foo", "w"], ["foo", "w"], ["-l", "foo", "w"], ["-c", "foo", "w/ok.txt", "missing.txt"],
-                  ["-c", "foo", "w/secret.txt"], ["-c", "foo", "w/empty"], ["-c", "zzz", "w"],
+                  ["-c", "foo", "w/secret.txt"], ["-c", "foo", "w/empty"], ["-c", "zzz", "w"], ["-c", "foo", "w/dangling.txt"],
+                  ["-l", "--hidden", "--no-ignore", "foo", "w"],
                   ["-c", "foo", "long.txt"], ["-n", "foo", "long.txt"], ["-c", "x{3}foo", "long.txt"], ["-l", "foo", "long.txt"],
                   ["-c", "after", "long.txt"], ["-j1", "-c", "o\\b", "long.txt"]):
             check(o, d, "errors")

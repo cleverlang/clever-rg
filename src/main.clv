@@ -308,7 +308,7 @@ fun readInto(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
   val used = reg(cx, R_USED)
   val h = fs.open(path, 0u64)
   if (h == 0u64) {
-    openError(fs, cx, path, disp)
+    openError(fs, cx, path, disp, named)
     return
   }
   var got = 0u64
@@ -357,14 +357,28 @@ fun addFile(cx: &mut Ctx, start: U64, end: U64, flags: U64, lineBase: U64, disp:
   setReg(cx, R_USED, end)
 }
 
+// Why `path` cannot be searched, after its open or its size failed: nothing for a walked
+// symbolic link (the walk does not follow links, as ripgrep's does not: `Fs` opens no link,
+// and its `mtime` fails on one, where it answers for a file it cannot open), else the
+// message. `Fs` reports no errno, so beyond a missing path and a link the reason is not
+// known (a permission, a lack of file descriptors): "cannot be opened".
+fun pathProblem(fs: &mut Fs, path: &Bytes, named: Bool): Bytes {
+  if (fs.fileSizeCode(path) == fsFail - 1u64) { return (b": No such file or directory (os error 2)") }
+  if (fs.mtime(path) == fsFail) {
+    if (!named) { return Bytes() }
+    return (b": a symbolic link, which clever-rg does not follow")
+  }
+  b": cannot be opened"
+}
+
 // A file that could not be opened: an error (exit status 2, as ripgrep), its message printed
-// at the end. `Fs` reports no errno: a file that has gone is named so, any other failure
-// (a permission, a lack of file descriptors) is "cannot be opened".
-fun openError(fs: &mut Fs, cx: &mut Ctx, path: &Bytes, disp: &Bytes) {
+// at the end; a walked symbolic link is skipped.
+fun openError(fs: &mut Fs, cx: &mut Ctx, path: &Bytes, disp: &Bytes, named: Bool) {
+  val why = pathProblem(fs, path, named)
+  if (why.len == 0u64) { return }
   var msg = Bytes()
   msg.append(disp)
-  if (fs.fileSizeCode(path) == fsFail - 1u64) { msg.append(b": No such file or directory (os error 2)") }
-  else { msg.append(b": cannot be opened") }
+  msg.append(why)
   cx.errs.push(msg)
   setReg(cx, R_ERR, 1u64)
 }
@@ -394,7 +408,7 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
   flushBatch(out, cx, wsa, oba, ob)
   val h = fs.open(path, 0u64)
   if (h == 0u64) {
-    openError(fs, cx, path, disp)
+    openError(fs, cx, path, disp, named)
     return
   }
   setReg(cx, R_HUGECOUNT, 0u64)
@@ -1183,9 +1197,10 @@ partial fun main(io: Io): U8 {
       } else {
         val sz = fs.fileSizeCode(fp)
         if (sz >= fsFail - 1u64) {
+          val why = pathProblem(fs, fp, true)
           err.write(b"clever-rg: ")
           err.write(p)
-          err.println(b": No such file or directory (os error 2)")
+          err.println(why)
           setReg(cx, R_ERR, 1u64)
         } else {
           readInto(fs, out, cx, wsa, oba, ob, fp, sz, p.share(), true)

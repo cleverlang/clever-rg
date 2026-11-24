@@ -3,5 +3,12 @@
 # the global excludes file). The binary itself reads CLEVER_ROOT and PWD; exporting
 # CLEVER_ROOT=/ in a shell profile and running out/clever-rg directly does the same without
 # this extra process.
+#
+# The Fs runtime keeps one descriptor open per directory walked (it has no way to close
+# one), so the soft limit on open files bounds the directories a search can visit (macOS
+# shells often start at 256). This raises the soft limit as far as the hard limit allows.
 here=$(cd "$(dirname "$0")/.." && pwd -P)
+for n in 1048576 262144 65536 10240; do
+  ulimit -n "$n" 2>/dev/null && break
+done
 CLEVER_ROOT=/ PWD=$(pwd -P) exec "$here/out/clever-rg" "$@"

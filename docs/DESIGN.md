@@ -34,10 +34,10 @@ stay:
   default thread count on this 18-core host).
 - **No recursion through views.** `withUnder` lends a view to a lambda, and a recursive
   cycle through the template has no measure, so the walker is generated: one function per
-  depth level (`tools/gen_walk.py`, 64 levels; deeper directories are walked with paths
-  relative to the deepest view). `openDir` pins a directory fd for the rest of the run (there
-  is no close); when that fails (a low `ulimit -n`) the walker falls back to paths relative
-  to the parent view.
+  depth level (`tools/gen_walk.py`, 64 levels; deeper directories are skipped, with a
+  message). Each view pins a directory descriptor for the rest of the run (`openDir` has no
+  close), so the soft limit on open files bounds the directories visited: one that cannot be
+  opened is reported and gives exit status 2. `bin/clever-rg` raises the soft limit.
 
 What would close the multi-file gap is in cleverlang's runtime, which this project does
 not change: a splittable read-only `Fs` view for parallel tasks, a batched directory read
@@ -100,7 +100,8 @@ clever-rg answers what ripgrep 15.2.0 answers with its defaults (checked on prob
   over `.ignore` over `.gitignore` over `.git/info/exclude` over the global file, at any
   depth), then within a kind the deepest file with a matching rule and its last matching
   line; files in parent directories of the search root count too. Symbolic links are not
-  followed. Paths named on the command line are searched even when ignored.
+  followed. Paths named on the command line are searched even when ignored; a named symbolic
+  link is not followed either (`Fs` opens no link; ripgrep follows it): it is reported, exit 2.
 - **Binary files.** A file found by the walk that holds a NUL byte is skipped silently.
   ripgrep reads 64 KiB buffers and stops at the first buffer holding a NUL: a NUL in the first
   64 KiB gives the same result; when the first NUL comes later, ripgrep's answers for the
