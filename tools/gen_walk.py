@@ -28,6 +28,7 @@ HEAD = """package rg
 WALK = """fun walk{K}(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {{
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) {{ val e = dirProbe(fs, cx) }}
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {{

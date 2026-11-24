@@ -10,6 +10,7 @@ import regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_s
 
 const WS_CHUNK: U64 = 12582912u64           // one task's workspaces: the regex's (below WS_LIT,
                                             // 6 MiB), the required literal's (6 MiB)
+const MAX_LINE_BUF: U64 = 1073741824u64     // a huge file's window grows to 1 GiB for a long line
 const BATCH_CAP: U64 = 16777216u64          // 16 MiB of file contents per batch (its pages
                                             // are reused: a larger one costs page faults)
 const MAX_FILES: U64 = 4096u64
@@ -59,7 +60,7 @@ const K_DIR: U64 = 2u64
 data Ctx(val prog: Bytes, val lit: Bytes, val batch: Bytes, val ft: Bytes, val paths: Buf<Bytes>,
   val ig: Bytes, val abs: Bytes,
   val comps: Bytes, val disp: Bytes, val tgt: Buf<Bytes>, val globalIg: Bytes, val regs: Bytes,
-  val counts: Bytes)
+  val counts: Bytes, val errs: Buf<Bytes>)
 
 fun reg(cx: &Ctx, r: U64): U64 = rd64(cx.regs, r)
 fun setReg(cx: &mut Ctx, r: U64, v: U64) { wr64(cx.regs, r, v) }
@@ -307,7 +308,7 @@ fun readInto(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
   val used = reg(cx, R_USED)
   val h = fs.open(path, 0u64)
   if (h == 0u64) {
-    openError(cx, disp)
+    openError(fs, cx, path, disp)
     return
   }
   var got = 0u64
@@ -356,17 +357,44 @@ fun addFile(cx: &mut Ctx, start: U64, end: U64, flags: U64, lineBase: U64, disp:
   setReg(cx, R_USED, end)
 }
 
-fun openError(cx: &mut Ctx, disp: Bytes) {
+// A file that could not be opened: an error (exit status 2, as ripgrep), its message printed
+// at the end. `Fs` reports no errno: a file that has gone is named so, any other failure
+// (a permission, a lack of file descriptors) is "cannot be opened".
+fun openError(fs: &mut Fs, cx: &mut Ctx, path: &Bytes, disp: &Bytes) {
+  var msg = Bytes()
+  msg.append(disp)
+  if (fs.fileSizeCode(path) == fsFail - 1u64) { msg.append(b": No such file or directory (os error 2)") }
+  else { msg.append(b": cannot be opened") }
+  cx.errs.push(msg)
   setReg(cx, R_ERR, 1u64)
 }
 
+// An empty listing: an empty directory, or one that could not be opened, whose view fails
+// every lookup (where an empty directory's answers Missing).
+fun dirProbe(fs: &mut Fs, cx: &mut Ctx): U64 {
+  if (fs.fileSizeCode(b"clever-rg-probe") == fsFail) {
+    val dl = reg(cx, R_DISPLEN)
+    var msg = Bytes()
+    if (dl == 0u64) { msg.push(46u8) }
+    else if (dl == 1u64) { msg.append(cx.disp.sub(0u64, 1u64)) }
+    else { msg.append(cx.disp.sub(0u64, dl - 1u64)) }
+    msg.append(b": cannot be read")
+    cx.errs.push(msg)
+    setReg(cx, R_ERR, 1u64)
+  }
+  0u64
+}
+
 // A file larger than a batch: read and searched in batch-sized windows that end at a line
-// start; line numbers carry over, counts and lists are summed and printed at the end.
+// start; line numbers carry over, counts and lists are summed and printed at the end. A
+// window that holds no newline before the file's end is part of a line longer than the
+// buffer: the buffer doubles and the read goes on (up to MAX_LINE_BUF; a longer line is
+// searched in pieces of that size), so that a line is never cut.
 fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, path: &Bytes, size: U64, disp: Bytes, named: Bool) {
   flushBatch(out, cx, wsa, oba, ob)
   val h = fs.open(path, 0u64)
   if (h == 0u64) {
-    openError(cx, disp)
+    openError(fs, cx, path, disp)
     return
   }
   setReg(cx, R_HUGECOUNT, 0u64)
@@ -380,10 +408,11 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
   var guard = 0u64
   while (guard < 1000000000u64) decreases (1000000000u64 - guard) {
     guard = guard + 1u64
+    val cap = cx.batch.len - 64u64
     var fill = carryLen
     var eof = false
-    while (fill < BATCH_CAP) decreases (BATCH_CAP - fill) {
-      val r = fs.read(h, cx.batch.sub(fill, BATCH_CAP - fill))
+    while (fill < cap) decreases (cap - fill) {
+      val r = fs.read(h, cx.batch.sub(fill, cap - fill))
       if (r == 0u64 || r == fsFail) {
         eof = true
         break
@@ -404,6 +433,11 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
       }
     }
     first = false
+    if (!eof && cap < MAX_LINE_BUF && findLastByteIn(cx.batch, 0u64, fill, 10u8) >= fill) {
+      // no newline yet: a longer buffer, the same window
+      cx.batch.append(Bytes.zeros(cap))
+      carryLen = fill
+    } else {
     // the window ends after its last newline (all of it at the end of the file)
     var pieceEnd = fill
     if (!eof) {
@@ -411,7 +445,7 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
       if (q < fill) { pieceEnd = q + 1u64 }
     }
     var end = pieceEnd
-    if (eof && cx.batch[end - 1u64] != 10u8 && end < BATCH_CAP) {
+    if (eof && cx.batch[end - 1u64] != 10u8 && end < cx.batch.len) {
       cx.batch[end] = 10u8
       end = end + 1u64
     }
@@ -428,6 +462,7 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
     if (rest > 0u64) { cx.batch.sub(0u64, rest).copyFrom(keep) }
     carryLen = rest
     if (eof) { break }
+    }
   }
   fs.close(h)
   val total = reg(cx, R_HUGECOUNT)
@@ -737,17 +772,105 @@ fun requiredLiteral(p: &Bytes): Bytes {
   if (best.len >= 3u64 && best.len < p.len) { best } else { Bytes() }
 }
 
-// Does `p` hold a newline: a raw one, or the escape \n (escapes parsed, so \\n is not one)?
-fun hasNewline(p: &Bytes): Bool {
+const NOT_CHAR: U64 = 0xFFFFFFFFFFFFFFFFu64
+
+fun hexv(c: U8): U64 =
+  if (c >= 48u8 && c <= 57u8) { (c - 48u8).toU64() }
+  else if (c >= 97u8 && c <= 102u8) { (c - 87u8).toU64() }
+  else if (c >= 65u8 && c <= 70u8) { (c - 55u8).toU64() }
+  else { 16u64 }
+
+// The escape at p[i] (a `\`): the character it names (by `\n`, or by number: \xHH, \x{H..},
+// \uHHHH, \u{H..}, \UHHHHHHHH, \U{H..}), else NOT_CHAR; and its length.
+fun escChar(p: &Bytes, i: U64): (U64, U64) {
+  if (i + 1u64 >= p.len) { return (NOT_CHAR, 1u64) }
+  val e = p[i + 1u64]
+  if (e == 110u8) { return (10u64, 2u64) }
+  val digits = if (e == 120u8) { 2u64 } else if (e == 117u8) { 4u64 } else if (e == 85u8) { 8u64 } else { 0u64 }
+  if (digits == 0u64) { return (NOT_CHAR, 2u64) }
+  var v = 0u64
+  if (i + 2u64 < p.len && p[i + 2u64] == 123u8) {
+    var j = i + 3u64
+    var n = 0u64
+    var ok = true
+    while (j < p.len) decreases (p.len - j) {
+      if (p[j] == 125u8) { break }
+      val h = hexv(p[j])
+      if (h >= 16u64 || n >= 8u64) { ok = false } else { v = v * 16u64 + h }
+      n = n + 1u64
+      j = j + 1u64
+    }
+    if (!ok || n == 0u64 || j >= p.len) { return (NOT_CHAR, j - i) }
+    return (v, j + 1u64 - i)
+  }
+  var k = 0u64
+  while (k < digits) decreases (digits - k) {
+    if (i + 2u64 + k >= p.len) { return (NOT_CHAR, 2u64 + k) }
+    val h = hexv(p[i + 2u64 + k])
+    if (h >= 16u64) { return (NOT_CHAR, 2u64 + k) }
+    v = v * 16u64 + h
+    k = k + 1u64
+  }
+  (v, 2u64 + digits)
+}
+
+// The class at p[i] (a `[`): whether it is a newline alone (not negated, every member a
+// newline: what ripgrep rejects; a newline beside other members it removes from the class),
+// and its length. A nested class or a range is a member that is not a newline.
+fun classIsNewline(p: &Bytes, i: U64): (Bool, U64) {
+  var j = i + 1u64
+  var neg = false
+  if (j < p.len && p[j] == 94u8) {
+    neg = true
+    j = j + 1u64
+  }
+  var items = 0u64
+  var allNl = true
+  var depth = 1u64
+  var firstPos = j
+  while (j < p.len) decreases (p.len - j) {
+    val c = p[j]
+    var step = 1u64
+    if (c == 93u8 && j != firstPos) {
+      depth = depth - 1u64
+      if (depth == 0u64) { break }
+    } else if (c == 91u8) {
+      depth = depth + 1u64
+      allNl = false
+      items = items + 1u64
+    } else if (c == 92u8) {
+      val (v, n) = escChar(p, j)
+      if (v != 10u64) { allNl = false }
+      items = items + 1u64
+      step = n
+    } else {
+      if (c != 10u8) { allNl = false }
+      items = items + 1u64
+    }
+    j = j + (if (step > 0u64) { step } else { 1u64 })
+  }
+  (!neg && items > 0u64 && allNl, j + 1u64 - i)
+}
+
+// Does the regex `p` hold a newline as a literal, which ripgrep rejects ("the literal \n is
+// not allowed in a regex")? A raw newline, or `\n` or a numbered escape of it, outside a
+// class; or a class that is a newline alone.
+fun newlineLiteral(p: &Bytes): Bool {
   var i = 0u64
   while (i < p.len) decreases (p.len - i) {
-    if (p[i] == 10u8) { return true }
-    if (p[i] == 92u8 && i + 1u64 < p.len) {
-      if (p[i + 1u64] == 110u8) { return true }
-      i = i + 2u64
-    } else {
-      i = i + 1u64
+    val c = p[i]
+    var step = 1u64
+    if (c == 10u8) { return true }
+    if (c == 92u8) {
+      val (v, n) = escChar(p, i)
+      if (v == 10u64) { return true }
+      step = n
+    } else if (c == 91u8) {
+      val (nl, n) = classIsNewline(p, i)
+      if (nl) { return true }
+      step = n
     }
+    i = i + (if (step > 0u64) { step } else { 1u64 })
   }
   false
 }
@@ -926,7 +1049,7 @@ partial fun main(io: Io): U8 {
   }
   if (list) { mode = M_LIST } else if (count) { mode = M_COUNT } else if (lineNo) { mode = M_LINES_N }
   // the regex: ripgrep's line semantics (see docs/DESIGN.md)
-  if (contains(pattern, b"\n") || (!fixed && hasNewline(pattern))) {
+  if (if (fixed) { contains(pattern, b"\n") } else { newlineLiteral(pattern) }) {
     err.println(b"clever-rg: the literal \"\\n\" is not allowed in a regex")
     return 2u8
   }
@@ -1013,7 +1136,7 @@ partial fun main(io: Io): U8 {
   var ob = Bytes.zeros(OBUF_CAP + 8u64)
   var cx = Ctx(prog, lit, Bytes.zeros(BATCH_CAP + 64u64), Bytes.zeros(MAX_FILES * FT_SIZE + 64u64), Buf<Bytes>(),
     Bytes.zeros(IG_CAP), Bytes.zeros(ABS_CAP + 64u64), Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
-    Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64), Bytes.zeros(MAX_FILES * 8u64 + 64u64))
+    Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64), Bytes.zeros(MAX_FILES * 8u64 + 64u64), Buf<Bytes>())
   setReg(cx, R_MODE, mode)
   setReg(cx, R_TASKS, tasks)
   // file names: several paths or a directory, unless -H / --no-filename say
@@ -1075,5 +1198,11 @@ partial fun main(io: Io): U8 {
   if (reg(cx, R_DEEP) > 0u64) {
     err.println(b"clever-rg: directories nested deeper than 64 levels below a search root were skipped")
   }
-  if (reg(cx, R_MATCHED) != 0u64) { 0u8 } else if (reg(cx, R_ERR) != 0u64) { 2u8 } else { 1u8 }
+  for (k in 0u64 until cx.errs.len) {
+    val msg = cx.errs[k].share()
+    err.write(b"clever-rg: ")
+    err.println(msg)
+  }
+  // an error gives 2 even after a match, as in ripgrep
+  if (reg(cx, R_ERR) != 0u64) { 2u8 } else if (reg(cx, R_MATCHED) != 0u64) { 0u8 } else { 1u8 }
 }

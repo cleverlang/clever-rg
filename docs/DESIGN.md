@@ -30,7 +30,8 @@ stay:
 
 - **One I/O thread.** A capability is affine: one task uses it, and `Fs` has no `split`
   (`Net` has). `par for` and parallel `let` bodies may not use capabilities at all. Every
-  open, read and listing runs on the main thread; ripgrep walks and reads on 18.
+  open, read and listing runs on the main thread; ripgrep walks and reads on 12 (its
+  default thread count on this 18-core host).
 - **No recursion through views.** `withUnder` lends a view to a lambda, and a recursive
   cycle through the template has no measure, so the walker is generated: one function per
   depth level (`tools/gen_walk.py`, 64 levels; deeper directories are walked with paths
@@ -56,11 +57,11 @@ its output records; the haystack and the program are shared through `&`. A spike
 | `\w+` | 16 ms | 141 ms | 14.2 ms | 190 ms |
 | `(?i)th[a-z]+em\b` | 16 ms | 93 ms | 16.6 ms | 120 ms |
 
-ripgrep searches one file on one thread (and maps it); clever-rg reads it (13 GB/s, a copy)
+ripgrep searches one file on one thread; clever-rg reads it (13 GB/s, a copy)
 and searches it on every core. So a single large file with a pattern that costs CPU is
 where clever-rg wins by a wide margin, and a literal in a single file is about even (the
 read alone costs what ripgrep's whole search does). On cleverlang's own tree with its
-ignore files (2,948 files, 42 MB) ripgrep takes 30–40 ms on 18 threads and 90–100 ms on
+ignore files (2,948 files, 42 MB) ripgrep takes 30–40 ms with its default 12 threads and 90–100 ms on
 one; clever-rg's single-threaded walk and read was estimated at about 30 ms, so that case was
 expected near a tie, and trees of hundreds of MB in many files to favour ripgrep. As built
 it takes 56 ms against ripgrep's 25 ms: the estimate counted the walk and the reads but not
@@ -74,7 +75,10 @@ clever-rg answers what ripgrep 15.2.0 answers with its defaults (checked on prob
 
 - **Lines.** A match never contains a line terminator (`\n`), and anchors are per line:
   `\s+`, `[^x]` and `\W` stop at `\n`; `^`, `$`, `\A`, `\z` match at line starts and ends. A
-  pattern that contains a literal newline is an error (exit 2), as in ripgrep.
+  regex that holds a newline literal is an error (exit 2), as in ripgrep: a raw newline,
+  `\n`, a numbered escape of it (`\x0a`, `\x{A}`, `\u000A`, `\U0000000a`), or a class that
+  is a newline alone. A class with other members is allowed (ripgrep removes the newline
+  from it; here the line rule means it never matches).
 - **Regex.** clever-regex in Unicode mode without UTF-8 mode (flags 32: `regex::bytes` with
   Unicode, which is what ripgrep uses), plus `(?m)` so `^` and `$` are line anchors in a
   buffer. `-i` adds `(?i)` (simple case folding, like ripgrep); `-F` escapes the pattern;
@@ -110,7 +114,8 @@ clever-rg answers what ripgrep 15.2.0 answers with its defaults (checked on prob
   `path:N:line`, the path left out when one file is searched; `-c` `path:count` (files
   with no match left out), `-l` paths. A missing final newline is supplied. Paths are as
   given (`dir/x`, `./x`), and without a path argument relative to `.` without the `./`.
-  Exit status 0 with a match, 1 without, 2 on an error.
+  Exit status 2 after any error (a path that cannot be opened or listed, even with
+  matches), else 0 with a match and 1 without, as in ripgrep.
 - **Order.** Files in byte order of names, depth first, so the output is deterministic and
   equal to `rg --sort path`; ripgrep's default order depends on its threads.
 
@@ -136,9 +141,10 @@ per range. A task has a 12 MiB workspace chunk (the regex's clever-regex workspa
 first 6 MiB, the required literal's in the rest: a workspace serves one program at a time)
 and 2 MiB of records (line start and line number, or file and count); when its records are
 full it stops at a line start and the main thread finishes the range. A file larger than the
-batch is read and searched in 16 MiB windows that end after a line (a line longer than the
-window is searched in pieces); a window's newline count comes from its tasks, for the next
-window's line numbers. The 16 MiB buffer's pages are reused across windows and batches (a
+batch is read and searched in 16 MiB windows that end after a line. A window without a
+newline before the file's end doubles the buffer (up to 1 GiB, beyond which a line is
+searched in pieces). A window's newline count comes from its tasks, for the next window's
+line numbers. The 16 MiB buffer's pages are reused across windows and batches (a
 128 MiB one cost page faults: 24.8 ms against 18.5 ms on a 200 MiB literal search).
 
 **Required literal.** When every match must contain a literal of 3 bytes or more (a
@@ -150,7 +156,7 @@ ripgrep does with an inner literal: exact, since every line with a match holds t
 **Totality.** The cores take their inputs as `&Bytes` and write only into the buffers they
 are given; every loop has a measure, every index is checked or masked, so they carry
 `@noabort(strict)` and `clever checks` finds no trap site in them. The glue is not
-`@noabort`: `main`, batching, reading, output and the generated walker hold 326 distinct
+`@noabort`: `main`, batching, reading, output and the generated walker hold 344 distinct
 sites that `clever checks` could not discharge (bounds and overflow checks in clever-rg's own
 code, one per `withUnder` instance of the walker, and the capability model code), so a
 violated check there ends the process with a trap rather than undefined behaviour.
@@ -177,7 +183,8 @@ word-level steps the loops are built from (15 laws, `tools/prove.sh core/lines.c
 That the loops compose these steps correctly is tested, not proven: `tests/diff.py`
 compares clever-rg with `rg --sort path` (output and exit status) on cleverlang's tree,
 Unicode corpora, 300 generated trees of ignore files, a 20 MB file (lines crossed by
-matches, record overflow, per-line patterns) and 400 generated patterns; `tests/core`
+matches, record overflow, per-line patterns), a 40 MB line, unreadable files and
+directories, newline literals and 400 generated patterns; `tests/core`
 checks the component glob matcher against Python's `fnmatch` and the line functions
 against Python.
 

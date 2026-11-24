@@ -8,15 +8,16 @@ skips hidden and binary files, and searches every batch of files on all cores wi
 `par for`, one clever-regex workspace per task.
 
 - **ripgrep's answers.** Output and exit status agree with ripgrep 15.2.0
-  (`rg --sort path`) byte for byte on 4,159 differential cases (`tests/diff.py --full`):
+  (`rg --sort path`) byte for byte on 4,185 differential cases (`tests/diff.py --full`):
   cleverlang's own tree with its ignore files, multilingual corpora, 300 generated trees of
-  ignore-file rules, a 20 MB file of matches across lines, and 400 generated patterns. The documented differences are below.
+  ignore-file rules, a 20 MB file of matches across lines, a 40 MB line, unreadable files
+  and directories, newline literals, and 400 generated patterns. The documented differences are below.
 - **Total cores.** Line scanning, binary detection, gitignore parsing and matching, and the
   per-task search are `@noabort(strict)`: under `CLEVER_TV=strict` the compiler proves no
   bounds, overflow, shift or unwrap trap is left in them, and that nothing in them
   allocates or recurses. There is no `unsafe` anywhere. The glue (`main`, batching,
-  reading, output, the generated walker) is not `@noabort`: `clever checks` leaves 326
-  distinct trap sites in it and the capability model code, so a violated check there ends
+  reading, output, the generated walker) is not `@noabort`: `clever checks` leaves 344
+  distinct trap sites in it and the capability model code (140 in clever-rg's own functions), so a violated check there ends
   the process with a trap, never undefined behaviour.
 - **Kernel-proven laws.** 15 laws are proven by the Clever kernel (`proof by bv`). They
   cover the word-level steps the loops are built from, not the loops, which are tested:
@@ -60,7 +61,15 @@ stay below it.
   stdin is not a terminal.
 - **The working directory must be reachable without symbolic links.** On macOS `/tmp` and
   `/var` are links; `bin/clever-rg` passes the physical path.
-- **A line longer than 16 MiB** is searched in 16 MiB pieces (ripgrep grows its buffer).
+- **A line longer than 1 GiB** is searched in 1 GiB pieces. A huge file's window buffer
+  grows to hold a long line up to that size; ripgrep grows its buffer without a limit.
+- **Error messages.** The exit status is ripgrep's: 2 after any error, even with matches.
+  The messages differ, because `Fs` reports no errno:
+  - a file that cannot be opened is reported as `cannot be opened`, or as `No such file or
+    directory` when it has gone;
+  - a directory that cannot be listed is reported as `cannot be read`.
+
+  ripgrep names the OS error. clever-rg prints its messages after the results.
 - **Directories.** One directory fd is pinned per directory visited (the `Fs` runtime has no
   way to close one), so `ulimit -n` bounds the number of directories. Directories nested more
   than 64 levels below a search root are skipped, with a message.
@@ -80,7 +89,8 @@ BENCHMARKS.md has every row, the method and the raw log.
     against 1.56 s, Unicode `\b\w+\b` 31 ms against 416 ms.
   - Literals, printing and inner literals run at 0.82–0.92.
 - **Many files:** 9 losses (1.29–2.47). Every file system call runs on one thread through
-  the `Fs` capability, which cannot be split between tasks; ripgrep uses 18 threads. That
+  the `Fs` capability, which cannot be split between tasks; ripgrep uses 12 threads (its
+  default on this 18-core host; `-j18` changes its time by 0–6%, 21% on one row). That
   gap closes only with changes to cleverlang's runtime (docs/DESIGN.md).
 - **One thread each:** 1 win, 3 ties, 1 loss.
 

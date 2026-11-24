@@ -194,7 +194,7 @@ TOKENS = ["fun", "the", "orem", "e", "s", "x", "a", "_", "(", ")", "\\(", "\\.",
           "let", "val ", " ", "::", "\\p{L}", "\\x41", "{", "}", "\\{",
           # constructs the inner-literal extraction must not misread
           "[[:alpha:]]", "[a[bc]]", "\\<", "\\>", "\\pL", "\\PL", "(?s)", "(?-m)", "(?s-m:", "\\A", "\\z",
-          "[^\\x01]+", ".*", "\\\\n", "\\t", "\\u0041", "[\\]x]"]
+          "[^\\x01]+", ".*", "\\\\n", "\\t", "\\u0041", "[\\]x]", "\\x0a", "[\\na]"]
 
 
 def gen_pattern(r):
@@ -249,12 +249,54 @@ def big_cases():
             print(f"SLOW big {o}: {time.time() - t0:.1f} s")
 
 
+# ---------------------------------------------------------------- errors, long lines
+
+def error_cases():
+    """Errors, which ripgrep reports with exit status 2 even after a match: a walked file and
+    a directory that cannot be opened, a missing path beside a real one, a regex with a
+    newline literal (raw, `\n`, numbered, or a class of it alone; a class with other members
+    is allowed). And a line longer than the 16 MiB window (40 MB, matches in several of its
+    16 MiB pieces), which must stay one line."""
+    d = os.path.join(FIX, "errors")
+    w = os.path.join(d, "w")
+    for sub in ("locked", "empty"):
+        os.makedirs(os.path.join(w, sub), exist_ok=True)
+    locked, secret = os.path.join(w, "locked"), os.path.join(w, "secret.txt")
+    for f in (locked, secret):
+        if os.path.exists(f):
+            os.chmod(f, 0o755)
+    for f, t in (("ok.txt", "foo\n"), ("secret.txt", "foo\n"), ("locked/in.txt", "foo\n")):
+        open(os.path.join(w, f), "w").write(t)
+    open(os.path.join(d, "nl.txt"), "w").write("a\nb\nab\nanb\n")
+    long = os.path.join(d, "long.txt")
+    if not os.path.exists(long):
+        line = bytearray(b"x" * (40 * 1024 * 1024))
+        for off in (100, 17 * 1024 * 1024, 33 * 1024 * 1024 + 5):
+            line[off:off + 3] = b"foo"
+        open(long, "wb").write(b"foo before\n" + bytes(line) + b"\nfoo after\n")
+    os.chmod(secret, 0)
+    os.chmod(locked, 0)
+    try:
+        for o in (["-c", "foo", "w"], ["foo", "w"], ["-l", "foo", "w"], ["-c", "foo", "w/ok.txt", "missing.txt"],
+                  ["-c", "foo", "w/secret.txt"], ["-c", "foo", "w/empty"], ["-c", "zzz", "w"],
+                  ["-c", "foo", "long.txt"], ["-n", "foo", "long.txt"], ["-c", "x{3}foo", "long.txt"], ["-l", "foo", "long.txt"],
+                  ["-c", "after", "long.txt"], ["-j1", "-c", "o\\b", "long.txt"]):
+            check(o, d, "errors")
+        for pat in ("a\\x0ab", "a\\u000Ab", "a\\x{A}b", "a\\U0000000ab", "[\\x0a]", "(?u:\\x0a)", "a\\nb", "[\\na]b",
+                    "\\\\n", "[^\\n]", "[]\\n]", "[\\n[a]]", "\\\\x0a"):
+            check(["-c", "--", pat, "nl.txt"], d, "errors")
+    finally:
+        os.chmod(secret, 0o644)
+        os.chmod(locked, 0o755)
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"no binary at {BIN}")
         return 2
     fixture_cases()
     big_cases()
+    error_cases()
     pattern_cases()
     unicode_cases()
     cleverlang_cases()

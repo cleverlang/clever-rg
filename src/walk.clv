@@ -5,6 +5,7 @@ package rg
 fun walk64(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -26,6 +27,7 @@ fun walk64(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk63(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -47,6 +49,7 @@ fun walk63(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk62(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -68,6 +71,7 @@ fun walk62(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk61(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -89,6 +93,7 @@ fun walk61(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk60(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -110,6 +115,7 @@ fun walk60(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk59(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -131,6 +137,7 @@ fun walk59(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk58(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -152,6 +159,7 @@ fun walk58(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk57(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -173,6 +181,7 @@ fun walk57(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk56(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -194,6 +203,7 @@ fun walk56(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk55(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -215,6 +225,7 @@ fun walk55(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk54(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -236,6 +247,7 @@ fun walk54(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk53(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -257,6 +269,7 @@ fun walk53(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk52(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -278,6 +291,7 @@ fun walk52(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk51(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -299,6 +313,7 @@ fun walk51(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk50(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -320,6 +335,7 @@ fun walk50(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk49(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -341,6 +357,7 @@ fun walk49(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk48(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -362,6 +379,7 @@ fun walk48(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk47(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -383,6 +401,7 @@ fun walk47(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk46(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -404,6 +423,7 @@ fun walk46(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk45(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -425,6 +445,7 @@ fun walk45(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk44(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -446,6 +467,7 @@ fun walk44(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk43(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -467,6 +489,7 @@ fun walk43(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk42(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -488,6 +511,7 @@ fun walk42(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk41(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -509,6 +533,7 @@ fun walk41(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk40(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -530,6 +555,7 @@ fun walk40(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk39(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -551,6 +577,7 @@ fun walk39(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk38(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -572,6 +599,7 @@ fun walk38(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk37(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -593,6 +621,7 @@ fun walk37(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk36(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -614,6 +643,7 @@ fun walk36(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk35(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -635,6 +665,7 @@ fun walk35(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk34(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -656,6 +687,7 @@ fun walk34(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk33(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -677,6 +709,7 @@ fun walk33(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk32(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -698,6 +731,7 @@ fun walk32(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk31(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -719,6 +753,7 @@ fun walk31(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk30(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -740,6 +775,7 @@ fun walk30(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk29(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -761,6 +797,7 @@ fun walk29(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk28(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -782,6 +819,7 @@ fun walk28(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk27(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -803,6 +841,7 @@ fun walk27(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk26(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -824,6 +863,7 @@ fun walk26(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk25(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -845,6 +885,7 @@ fun walk25(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk24(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -866,6 +907,7 @@ fun walk24(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk23(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -887,6 +929,7 @@ fun walk23(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk22(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -908,6 +951,7 @@ fun walk22(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk21(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -929,6 +973,7 @@ fun walk21(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk20(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -950,6 +995,7 @@ fun walk20(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk19(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -971,6 +1017,7 @@ fun walk19(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk18(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -992,6 +1039,7 @@ fun walk18(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk17(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1013,6 +1061,7 @@ fun walk17(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk16(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1034,6 +1083,7 @@ fun walk16(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk15(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1055,6 +1105,7 @@ fun walk15(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk14(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1076,6 +1127,7 @@ fun walk14(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk13(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1097,6 +1149,7 @@ fun walk13(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk12(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1118,6 +1171,7 @@ fun walk12(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk11(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1139,6 +1193,7 @@ fun walk11(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk10(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1160,6 +1215,7 @@ fun walk10(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut 
 fun walk9(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1181,6 +1237,7 @@ fun walk9(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk8(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1202,6 +1259,7 @@ fun walk8(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk7(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1223,6 +1281,7 @@ fun walk7(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk6(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1244,6 +1303,7 @@ fun walk6(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk5(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1265,6 +1325,7 @@ fun walk5(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk4(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1286,6 +1347,7 @@ fun walk4(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk3(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1307,6 +1369,7 @@ fun walk3(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk2(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {
@@ -1328,6 +1391,7 @@ fun walk2(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut B
 fun walk1(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, depth: U64, repo0: Bool): U64 {
   val igSave = reg(cx, R_IGEND)
   val names = listDir(fs)
+  if (names.len == 0u64) { val e = dirProbe(fs, cx) }
   val repo = enterDir(fs, cx, names, depth, repo0)
   var i = 0u64
   while (i < names.len) decreases (names.len - i) {

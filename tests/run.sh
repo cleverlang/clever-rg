@@ -10,8 +10,9 @@ full=0; [[ ${1:-} == --full ]] && full=1
 mkdir -p out
 
 echo "== the generated walker is current"
+cp src/walk.clv out/walk.before
 python3 tools/gen_walk.py
-git diff --quiet -- src/walk.clv || { echo "src/walk.clv is not what tools/gen_walk.py writes"; exit 1; }
+cmp -s out/walk.before src/walk.clv || { echo "src/walk.clv was not what tools/gen_walk.py writes (now regenerated)"; exit 1; }
 
 echo "== laws (proof by bv, the Clever kernel)"
 laws=0
