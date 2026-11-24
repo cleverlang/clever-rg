@@ -1,0 +1,33 @@
+# load before: (4.61767578125, 3.8662109375, 4.31640625)
+# m/literal: outputs agree; load 4.6
+m/literal	rg	median 25.2 ms	min 23.5 ms	x1.00 of rg
+m/literal	rg -j18	median 25.1 ms	min 24.1 ms	x1.00 of rg
+m/literal	clever-rg	median 55.9 ms	min 54.5 ms	x2.22 of rg
+# m/regex: outputs agree; load 4.8
+m/regex	rg	median 27.4 ms	min 26.0 ms	x1.00 of rg
+m/regex	rg -j18	median 26.7 ms	min 24.4 ms	x0.97 of rg
+m/regex	clever-rg	median 59.8 ms	min 58.5 ms	x2.18 of rg
+# t/literal: outputs agree; load 4.8
+t/literal	rg	median 97.4 ms	min 94.4 ms	x1.00 of rg
+t/literal	rg -j18	median 92.3 ms	min 87.2 ms	x0.95 of rg
+t/literal	clever-rg	median 238.5 ms	min 233.5 ms	x2.45 of rg
+# t/regex: outputs agree; load 5.9 after waiting 30 s
+t/regex	rg	median 271.2 ms	min 200.6 ms	x1.00 of rg
+t/regex	rg -j18	median 213.0 ms	min 175.4 ms	x0.79 of rg
+t/regex	clever-rg	median 260.4 ms	min 250.5 ms	x0.96 of rg
+# t/list: outputs agree; load 6.0 after waiting 50 s
+t/list	rg	median 167.3 ms	min 164.5 ms	x1.00 of rg
+t/list	rg -j18	median 156.5 ms	min 151.1 ms	x0.94 of rg
+t/list	clever-rg	median 242.4 ms	min 235.1 ms	x1.45 of rg
+# c/literal mmap: outputs agree; load 5.9 after waiting 50 s
+c/literal mmap	rg	median 21.8 ms	min 21.3 ms	x1.00 of rg
+c/literal mmap	rg --mmap	median 21.7 ms	min 21.1 ms	x1.00 of rg
+c/literal mmap	rg --no-mmap	median 22.0 ms	min 21.2 ms	x1.01 of rg
+# c/regex mmap: outputs agree; load 5.7
+c/regex mmap	rg	median 260.8 ms	min 259.2 ms	x1.00 of rg
+c/regex mmap	rg --mmap	median 261.2 ms	min 259.3 ms	x1.00 of rg
+c/regex mmap	rg --no-mmap	median 261.9 ms	min 260.4 ms	x1.00 of rg
+# c/upper-word ascii: outputs agree; load 4.8
+c/upper-word ascii	rg	median 275.2 ms	min 262.0 ms	x1.00 of rg
+c/upper-word ascii	clever-rg	median 41.6 ms	min 38.1 ms	x0.15 of rg
+# load after: (4.67822265625, 4.9677734375, 4.74755859375)
