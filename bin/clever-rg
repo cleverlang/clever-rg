@@ -1,0 +1,7 @@
+#!/bin/sh
+# clever-rg with the file system root as its Fs root (absolute paths, parent ignore files,
+# the global excludes file). The binary itself reads CLEVER_ROOT and PWD; exporting
+# CLEVER_ROOT=/ in a shell profile and running out/clever-rg directly does the same without
+# this extra process.
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+CLEVER_ROOT=/ PWD=$(pwd -P) exec "$here/out/clever-rg" "$@"

@@ -2,6 +2,8 @@
 """clever-rg against ripgrep: whole-process wall time, many separate launches.
 
     bench/bench.py CORPUS ROUNDS RUNS [ROW-PREFIX] > LOG      (run under tools/heavy.sh)
+    (BENCH_MAX_LOAD, default 6: before each row, wait up to 10 minutes for the 1-minute load
+    average to fall below it; the load seen is logged with the row)
     bench/bench.py --report LOG                               (BENCHMARKS.md tables)
 
 Rows: bench/rows.tsv (name, where, args). `where` is `corpus` (the directory bench/corpus.py
@@ -84,7 +86,12 @@ def bench(corpus, rounds, runs, prefix):
             print(f"# {name}: outputs differ (rg exit {rc1}, {len(o1)} bytes; clever-rg exit {rc2}, {len(o2)} bytes): not timed")
             sys.stdout.flush()
             continue
-        print(f"# {name}: outputs agree ({len(o1)} bytes, exit {rc1})")
+        waited = 0
+        limit = float(os.environ.get("BENCH_MAX_LOAD", "6"))
+        while os.getloadavg()[0] >= limit and waited < 600:
+            time.sleep(5)
+            waited += 5
+        print(f"# {name}: outputs agree ({len(o1)} bytes, exit {rc1}); load {os.getloadavg()[0]:.1f}" + (f" after waiting {waited} s" if waited else ""))
         for r in range(rounds):
             order = ["rg", "clever-rg"] if r % 2 == 0 else ["clever-rg", "rg"]
             for eng in order:
