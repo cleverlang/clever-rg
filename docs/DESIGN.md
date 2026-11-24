@@ -44,7 +44,7 @@ with entry types, closing directory handles, and `mmap` (or `readAt` relative to
 directory handle).
 
 **Searching in parallel.** `par for` over `chunksExact(const)` gives each task its own
-chunk of a preallocated buffer: its clever-regex workspace (4.8 MiB, `WS_CHUNK` = 8 MiB) and
+chunk of a preallocated buffer: its clever-regex workspace (4.8 MiB; 8 MiB per task in the spike, 12 MiB as built) and
 its output records; the haystack and the program are shared through `&`. A spike over a
 210 MB file of source code (lines with a match, counts identical to ripgrep's):
 
@@ -61,8 +61,11 @@ and searches it on every core. So a single large file with a pattern that costs 
 where clever-rg wins by a wide margin, and a literal in a single file is about even (the
 read alone costs what ripgrep's whole search does). On cleverlang's own tree with its
 ignore files (2,948 files, 42 MB) ripgrep takes 30–40 ms on 18 threads and 90–100 ms on
-one; clever-rg's single-threaded walk and read is estimated at about 30 ms, so that case is
-expected near a tie, and trees of hundreds of MB in many files favour ripgrep.
+one; clever-rg's single-threaded walk and read was estimated at about 30 ms, so that case was
+expected near a tie, and trees of hundreds of MB in many files to favour ripgrep. As built
+it takes 56 ms against ripgrep's 25 ms: the estimate counted the walk and the reads but not
+opening each file, which the kernel's `openat` per path component dominates
+(BENCHMARKS.md).
 
 ## Semantics: ripgrep's, line by line
 

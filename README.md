@@ -8,9 +8,9 @@ skips hidden and binary files, and searches every batch of files on all cores wi
 `par for`, one clever-regex workspace per task.
 
 - **ripgrep's answers.** Output and exit status agree with ripgrep 15.2.0
-  (`rg --sort path`) byte for byte on 4,149 differential cases (`tests/diff.py --full`):
+  (`rg --sort path`) byte for byte on 4,159 differential cases (`tests/diff.py --full`):
   cleverlang's own tree with its ignore files, multilingual corpora, 300 generated trees of
-  ignore-file rules, and 400 generated patterns. The documented differences are below.
+  ignore-file rules, a 20 MB file of matches across lines, and 400 generated patterns. The documented differences are below.
 - **Total cores.** Line scanning, binary detection, gitignore parsing and matching, and the
   per-task search are `@noabort(strict)`: under `CLEVER_TV=strict` the compiler proves no
   bounds, overflow, shift or unwrap trap is left in them, and that nothing in them
@@ -71,16 +71,17 @@ stay below it.
 
 ## Performance
 
-Against ripgrep 15.2.0 on an M5 Max (BENCHMARKS.md has every row, the method and the raw
-log): **21 wins, 5 ties, 10 losses** over 36 rows.
+Against ripgrep 15.2.0 on an M5 Max, clever-rg wins 21, ties 5 and loses 10 of 36 rows.
+BENCHMARKS.md has every row, the method and the raw log.
 
 - **One large file:** 20 wins, 2 ties, no loss. clever-rg searches each 16 MiB window on every
-  core, ripgrep a file on one thread. CPU-bound patterns run at 0.03–0.26 of ripgrep's time
-  (`\b[A-Z]{4,}\b` 46 ms against 1.70 s, Unicode `\b\w+\b` 30 ms against 411 ms); literals,
-  printing and inner literals at 0.78–0.93.
-- **Many files:** 9 losses (1.25–2.56). Every file system call runs on one thread through
-  the `Fs` capability, which cannot be split between tasks, against ripgrep's 18 threads.
-  That gap closes only with changes to cleverlang's runtime (docs/DESIGN.md).
+  core; ripgrep searches a file on one thread.
+  - CPU-bound patterns run at 0.03–0.18 of ripgrep's time: `\b[A-Z]{4,}\b` takes 41 ms
+    against 1.56 s, Unicode `\b\w+\b` 31 ms against 416 ms.
+  - Literals, printing and inner literals run at 0.82–0.92.
+- **Many files:** 9 losses (1.29–2.47). Every file system call runs on one thread through
+  the `Fs` capability, which cannot be split between tasks; ripgrep uses 18 threads. That
+  gap closes only with changes to cleverlang's runtime (docs/DESIGN.md).
 - **One thread each:** 1 win, 3 ties, 1 loss.
 
 ## Layout
