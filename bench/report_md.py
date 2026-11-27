@@ -216,7 +216,7 @@ applies.
 
 | corpus | what | SHA-256 |
 |---|---|---|
-| `code.txt` | 209,734,424 bytes: cleverlang's text sources (`.lean .clv .md .c .py`, NUL-free) in path order, repeated to 200 MiB, so its literal counts repeat about 15 times | `5eb8a1f5c978eec2…` |
+| `code.txt` | 209,734,424 bytes: cleverlang's text sources (`.lean .clvr .md .c .py`, NUL-free) in path order, repeated to 200 MiB, so its literal counts repeat about 15 times | `5eb8a1f5c978eec2…` |
 | `logs.txt` | 209,715,262 bytes of seeded synthetic web-server logs | `7ecf80769f362035…` |
 | `uni.txt` | 213,909,453 bytes: clever-regex's seeded multilingual corpus (synthetic sentences of real words in eight scripts), repeated | `3559b0eb35a9fc7d…` |
 | `tree/` | cleverlang's text sources copied 8 times into one tree with a `.git` and a `.gitignore` ignoring `*.tmp` (a tenth of the files): 12,753 files, 119,692,406 bytes | |

@@ -4,8 +4,8 @@ import rgcore.{parseIgnore, verdict, K_GLOBAL, K_EXCLUDE, K_GITIGNORE, K_IGNORE,
 import regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_size, clever_regex_is_error, clever_regex_error_code}
 
 // clever-rg: `clever-rg [OPTIONS] PATTERN [PATH...]`, ripgrep's defaults and output (when its
-// output is not a terminal). docs/DESIGN.md has the design; src/search.clv the search of one
-// range, src/walk.clv (generated) the walk, core/ the proven word steps and the gitignore
+// output is not a terminal). docs/DESIGN.md has the design; src/search.clvr the search of one
+// range, src/walk.clvr (generated) the walk, core/ the proven word steps and the gitignore
 // matcher.
 
 const WS_CHUNK: U64 = 12582912u64           // one task's workspaces: the regex's (below WS_LIT,

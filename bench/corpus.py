@@ -4,7 +4,7 @@ ignore file applies; ripgrep and clever-rg both honour those).
 
     bench/corpus.py OUT [CLEVERLANG] [CLEVER_REGEX_CORPUS]
 
-  code.txt   ~200 MiB: cleverlang's text sources (.lean .clv .md .c .py, NUL-free) in path
+  code.txt   ~200 MiB: cleverlang's text sources (.lean .clvr .md .c .py, NUL-free) in path
              order, concatenated and repeated until 200 MiB
   logs.txt   ~200 MiB: seeded synthetic web-server logs (IPs, dates, methods, paths, status
              codes, levels, messages)
@@ -26,7 +26,7 @@ MiB = 1024 * 1024
 
 
 def sources(cleverlang):
-    out = subprocess.run(["rg", "--files", "-g", "*.lean", "-g", "*.clv", "-g", "*.md", "-g", "*.c", "-g", "*.py"],
+    out = subprocess.run(["rg", "--files", "-g", "*.lean", "-g", "*.clvr", "-g", "*.md", "-g", "*.c", "-g", "*.py"],
                          cwd=cleverlang, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split()
     out.sort()
     files = []

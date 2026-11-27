@@ -10,14 +10,14 @@ full=0; [[ ${1:-} == --full ]] && full=1
 mkdir -p out
 
 echo "== the generated walker is current"
-cp src/walk.clv out/walk.before
+cp src/walk.clvr out/walk.before
 python3 tools/gen_walk.py
-cmp -s out/walk.before src/walk.clv || { echo "src/walk.clv was not what tools/gen_walk.py writes (now regenerated)"; exit 1; }
+cmp -s out/walk.before src/walk.clvr || { echo "src/walk.clvr was not what tools/gen_walk.py writes (now regenerated)"; exit 1; }
 
 echo "== laws (proof by bv, the Clever kernel)"
 laws=0
-for f in core/lines.clv core/glob.clv; do
-  "$HEAVY" tools/prove.sh "$f" "out/$(basename "$f" .clv).proofs.json" > out/prove.log 2>&1 || true
+for f in core/lines.clvr core/glob.clvr; do
+  "$HEAVY" tools/prove.sh "$f" "out/$(basename "$f" .clvr).proofs.json" > out/prove.log 2>&1 || true
   grep -E '^(proven|FAILED)' out/prove.log | sed 's/^/   /'
   if grep -q FAILED out/prove.log || ! grep -q '^proven' out/prove.log; then echo "a law of $f is not proven"; exit 1; fi
   laws=$((laws + $(grep -c '^proven' out/prove.log)))
@@ -25,10 +25,10 @@ done
 echo "   $laws laws proven"
 
 echo "== @noabort(strict) under CLEVER_TV=strict, trap sites"
-CLEVER_TV=strict tools/clever.sh c core/testapi.clv --require-noabort -o out/testapi.c
-tools/clever.sh header core/testapi.clv -o out/testapi.h
-CLEVER_TV=strict "$HEAVY" tools/clever.sh c src/main.clv --require-noabort --exe -o out/clever-rg
-sites=$(tools/clever.sh checks src/main.clv --target c 2>&1 | grep ' in ' | grep -cE 'in rg::(searchRange|nextMatchLine|lineAlone|fileOf)|in rgcore::' || true)
+CLEVER_TV=strict tools/clever.sh c core/testapi.clvr --require-noabort -o out/testapi.c
+tools/clever.sh header core/testapi.clvr -o out/testapi.h
+CLEVER_TV=strict "$HEAVY" tools/clever.sh c src/main.clvr --require-noabort --exe -o out/clever-rg
+sites=$(tools/clever.sh checks src/main.clvr --target c 2>&1 | grep ' in ' | grep -cE 'in rg::(searchRange|nextMatchLine|lineAlone|fileOf)|in rgcore::' || true)
 if [[ $sites != 0 ]]; then echo "$sites trap sites in the cores"; exit 1; fi
 echo "   every @noabort(strict) obligation holds; no trap site in the cores (rgcore, the search task)"
 

@@ -75,7 +75,7 @@ PATTERNS = [
     "(?i)lemma", "theorem|lemma|example", "\\bpar\\b", "[A-Z][a-z]+[0-9]{2,}", "\\d{4}-\\d{2}-\\d{2}",
     "^\\s*$", "\\s+$", "^#+ ", "[^a-z]{8,}", "\\W\\W\\W", "\\b[A-Z]{4,}\\b", "x$", "^import",
     "→|←|∀|∃", "\\p{Greek}", "[α-ω]+", "\\p{Emoji_Presentation}", "(?i)ΣΙΓΜΑ|σίγμα",
-    "a.b", "\\.clv\\b", "fun\\s+\\w+\\(", "(\\w+)::(\\w+)", "\\$\\{", "^}$", "[[:upper:]]{3}",
+    "a.b", "\\.clvr\\b", "fun\\s+\\w+\\(", "(\\w+)::(\\w+)", "\\$\\{", "^}$", "[[:upper:]]{3}",
 ]
 OPTS = [[], ["-n"], ["-c"], ["-l"], ["-i"], ["-w"], ["-F"], ["-n", "-i"], ["-c", "-w"], ["-l", "-i"],
         ["--hidden", "-c"], ["--no-ignore", "-l"], ["-n", "-w"]]
@@ -95,8 +95,8 @@ def cleverlang_cases():
         for p in ["theorem", "fun", "(?i)todo"]:
             check(["-n", p, sub], CLEVERLANG, "subdir")
             check(["-c", p, sub + "/"], CLEVERLANG, "subdir/")
-    check(["-n", "Fs", "runtime/clever_io.c", "lib/std/io.clv"], CLEVERLANG, "files")
-    check(["fsFail", "lib/std/io.clv"], CLEVERLANG, "one file")
+    check(["-n", "Fs", "runtime/clever_io.c", "lib/std/io.clvr"], CLEVERLANG, "files")
+    check(["fsFail", "lib/std/io.clvr"], CLEVERLANG, "one file")
     # the subdirectory as working directory: parent ignore files above it
     check(["-l", "theorem"], os.path.join(CLEVERLANG, "docs"), "cwd=docs")
     check(["-c", "fun", "."], os.path.join(CLEVERLANG, "lib"), "cwd=lib .")

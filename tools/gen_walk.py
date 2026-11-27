@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes src/walk.clv: the directory walker, one function per depth level.
+"""Writes src/walk.clvr: the directory walker, one function per depth level.
 
 A directory is walked through a view confined to it (`fs.withUnder(name) { sub -> .. }`), so
 every file system call takes a one-component path (the runtime resolves a path one `openat`
@@ -77,7 +77,7 @@ def main():
         else:
             d = f"fs.withUnder(nm) {{ sub -> descend{k - 1}(sub, out, cx, wsa, oba, ob, depth + 1u64, repo) }}"
         out.append(DESC.format(K=k, MAXD=MAXD, DESCEND=d))
-    open(os.path.join(ROOT, "src", "walk.clv"), "w").write("".join(out))
+    open(os.path.join(ROOT, "src", "walk.clvr"), "w").write("".join(out))
 
 
 if __name__ == "__main__":

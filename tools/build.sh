@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p out
 python3 tools/gen_walk.py
-CLEVER_TV=strict tools/clever.sh c src/main.clv --require-noabort --exe -o out/clever-rg
+CLEVER_TV=strict tools/clever.sh c src/main.clvr --require-noabort --exe -o out/clever-rg
 echo "out/clever-rg"
