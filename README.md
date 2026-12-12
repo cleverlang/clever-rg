@@ -42,9 +42,11 @@ An optional experiment in [fast-io.patch](fast-io.patch) uses the development co
 - [src/zip.clvr](src/zip.clvr) uses the bundled Clever gzip, Zstandard and LZ4 decoder sources.
 - [NOTICE](NOTICE) includes the licenses for the ripgrep file type table and Unicode data generated from regex-syntax.
 
-## Registry install
+## macOS on Apple silicon
 
-With [clever-pkg](https://github.com/cleverlang/clever-pkg) and CleverLang 0.2.3 installed, run `clever-pkg install clevergrep`.
+Download the [release archive and SHA-256 checksum](https://github.com/cleverlang/clever-rg/releases/latest), verify the checksum and unpack it. The executable is in `out/`. The binary is ad hoc signed and has not been notarized. You can also build from source as described above.
+
+The registry verifier does not yet support all the I/O operations used here. This version is distributed through GitHub.
 
 ## Release measurements
 
