@@ -1,0 +1,125 @@
+package clevergrep
+
+import self.gzip.{inflateBlocks, inflateEnd, crc32Update, gzipWorkspaceSize, gzipIsError, gzipErrorCode}
+import self.zstd.{clever_zstd_decompress_ws, clever_zstd_dctx_size, clever_zstd_get_frame_content_size, clever_zstd_is_error, clever_zstd_error_code}
+import self.lz4.{clever_lz4f_decompress, clever_lz4f_content_size, clever_lz4_is_error, clever_lz4_error_code}
+
+// -z / --search-zip: compressed files decoded in memory (ripgrep runs gzip, zstd and lz4 as
+// programs). A file is decoded whole, into one buffer with a spare byte after the text.
+
+const Z_NONE: U64 = 0u64
+const Z_GZIP: U64 = 1u64
+const Z_ZSTD: U64 = 2u64
+const Z_LZ4: U64 = 3u64
+
+const Z_MAX: U64 = 17179869184u64    // 16 GiB: no output buffer larger than this
+
+fun endsWith(nm: &Bytes, suf: &Bytes): Bool =
+  nm.len >= suf.len && copyBytes(nm.sub(nm.len - suf.len, suf.len)) == suf
+
+// The format of a file by its name (ripgrep's: .gz .tgz, .zst .zstd, .lz4)
+fun zipKind(nm: &Bytes): U64 {
+  if (endsWith(nm, b".gz") || endsWith(nm, b".tgz")) { Z_GZIP }
+  else if (endsWith(nm, b".zst") || endsWith(nm, b".zstd")) { Z_ZSTD }
+  else if (endsWith(nm, b".lz4")) { Z_LZ4 }
+  else { Z_NONE }
+}
+
+// The decoded text of src in buf[0, n) (buf.len > n), and n; or an empty buffer and the
+// message for the error.
+fun unzip(kind: U64, src: &Bytes): (Bytes, U64, Bytes) {
+  if (kind == Z_GZIP) { return gunzipAll(src) }
+  // the size a frame states (zstd, lz4: 0 or an error when it states none), else a guess;
+  // too small: twice as much
+  val stated = if (kind == Z_ZSTD) { clever_zstd_get_frame_content_size(src) } else { clever_lz4f_content_size(src) }
+  val known = stated > 0u64 && stated < Z_MAX
+  var cap = if (known) { stated } else { src.len * 4u64 + 65536u64 }
+  var ws = Bytes.zeros(if (kind == Z_ZSTD) { clever_zstd_dctx_size() } else { 0u64 })
+  var tries = 0u64
+  while (tries < 24u64 && cap < Z_MAX) decreases (24u64 - tries) {
+    tries = tries + 1u64
+    var out = Bytes.zeros(cap + 1u64)
+    val r = if (kind == Z_ZSTD) { clever_zstd_decompress_ws(out.sub(0u64, cap), src, ws) } else { clever_lz4f_decompress(out.sub(0u64, cap), src) }
+    val bad = if (kind == Z_ZSTD) { clever_zstd_is_error(r) } else { clever_lz4_is_error(r) }
+    if (!bad && r <= cap) { return (out, r, Bytes()) }
+    val small = if (kind == Z_ZSTD) { clever_zstd_error_code(r) == 70u64 } else { clever_lz4_error_code(r) == 11u64 }
+    if (!small) { return (Bytes(), 0u64, if (kind == Z_ZSTD) { b": not in zstd format or corrupt" } else { b": not in lz4 format or corrupt" }) }
+    cap = cap * 2u64
+  }
+  (Bytes(), 0u64, b": decoded text too large")
+}
+
+fun le16z(b: &Bytes, p: U64): U64 = b[p].toU64() | (b[p + 1u64].toU64() << 8)
+fun le32z(b: &Bytes, p: U64): U64 = le16z(b, p) | (le16z(b, p + 2u64) << 16)
+
+// The offset of a gzip member's DEFLATE data (the member starting at `at`), or src.len + 1
+// when the header is not a gzip header.
+fun gzHeaderEnd(src: &Bytes, at: U64): U64 {
+  val bad = src.len + 1u64
+  if (at + 18u64 > src.len) { return bad }
+  if (src[at] != 0x1fu8 || src[at + 1u64] != 0x8bu8 || src[at + 2u64] != 8u8) { return bad }
+  val flg = src[at + 3u64].toU64()
+  if ((flg & 0xe0u64) != 0u64) { return bad }
+  var p = at + 10u64
+  if ((flg & 4u64) != 0u64) {
+    if (p + 2u64 > src.len) { return bad }
+    p = p + 2u64 + le16z(src, p)
+  }
+  for (f in 0u64 until 2u64) {
+    val bit = if (f == 0u64) { 8u64 } else { 16u64 }
+    if ((flg & bit) != 0u64) {
+      while (p < src.len && src[p] != 0u8) decreases (src.len - p) { p = p + 1u64 }
+      p = p + 1u64
+    }
+  }
+  if ((flg & 2u64) != 0u64) { p = p + 2u64 }
+  if (p > src.len) { bad } else { p }
+}
+
+// gzip members one after another (as `gzip -dc` decodes them), each one's CRC-32 checked
+fun gunzipAll(src: &Bytes): (Bytes, U64, Bytes) {
+  var ws = Bytes.zeros(gzipWorkspaceSize())
+  // the last member states its size (mod 2^32); a guess when that is too small
+  val isz = if (src.len >= 18u64) { le32z(src, src.len - 4u64) } else { 0u64 }
+  var cap = if (isz > src.len) { isz } else { src.len * 4u64 + 65536u64 }
+  var tries = 0u64
+  while (tries < 24u64 && cap < Z_MAX) decreases (24u64 - tries) {
+    tries = tries + 1u64
+    var out = Bytes.zeros(cap + 1u64)
+    var pos = 0u64
+    var at = 0u64
+    var grow = false
+    var fuel = src.len + 1u64
+    while (at < src.len && !grow && fuel > 0u64) decreases (fuel) {
+      fuel = fuel - 1u64
+      val h = gzHeaderEnd(src, at)
+      if (h > src.len) {
+        // bytes after a member that are no member: zero padding is allowed
+        if (pos > 0u64 && allZero(src, at)) { return (out, pos, Bytes()) }
+        return (Bytes(), 0u64, b": not in gzip format")
+      }
+      val n = inflateBlocks(out.sub(pos, cap - pos), src, h, src.len, ws, 32768u64)
+      if (gzipIsError(n)) {
+        if (gzipErrorCode(n) == 1u64) { grow = true } else { return (Bytes(), 0u64, b": invalid compressed data") }
+      } else {
+        val e = inflateEnd(ws)
+        if (e + 8u64 > src.len || n > cap - pos) { return (Bytes(), 0u64, b": unexpected end of file") }
+        if (crc32Update(0u32, out, pos, n).toU64() != le32z(src, e)) { return (Bytes(), 0u64, b": invalid compressed data--crc error") }
+        pos = pos + n
+        at = e + 8u64
+      }
+    }
+    if (!grow) { return (out, pos, Bytes()) }
+    cap = cap * 2u64
+  }
+  (Bytes(), 0u64, b": decoded text too large")
+}
+
+fun allZero(b: &Bytes, from: U64): Bool {
+  var i = from
+  while (i < b.len) decreases (b.len - i) {
+    if (b[i] != 0u8) { return false }
+    i = i + 1u64
+  }
+  true
+}

@@ -1,0 +1,6 @@
+[registry]
+license = "Apache-2.0 WITH LLVM-exception"
+name = "clevergrep"
+version = "0.1.0"
+description = "Recursive line search with regex, ignore rules and compressed-file support in CleverLang."
+keywords = ["search", "cli", "regex", "grep"]

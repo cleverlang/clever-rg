@@ -1,0 +1,166 @@
+--- src/main.clvr
++++ src/main.clvr
+@@ -1678,7 +1678,7 @@
+   val pureLitDirect = !files && pureLit && !ci && !word && !lineX && !pcre && (opts & O_PERLINE) == 0u64
+   if (tasks > 256u64) { tasks = 256u64 }
+   // Use -j to override the default traversal concurrency.
+-  val ncpus = 16u64
++  val ncpus = args.cpus()
+   val defW = if (ncpus == 0u64) { 1u64 } else if (ncpus > 32u64) { 32u64 } else { ncpus }
+   val workers = if (userTasks) { if (tasks > 32u64) { 32u64 } else { tasks } } else { defW }
+   // where paths start: the file system root when CLEVER_ROOT is `/` (absolute paths, parent
+--- src/walk.clvr
++++ src/walk.clvr
+@@ -1019,7 +1019,7 @@
+   val szFlag = if (withSize) { 1u64 } else { 0u64 }
+   var more = true
+   while (more) {
+-    val r = rgSlim(fs, h, buf, szFlag)
++    val r = fs.scanReadSlim(h, buf, szFlag)
+     if (r == fsFail) {
+       more = false
+     } else {
+@@ -1120,7 +1120,7 @@
+   // Fast path: fused openat+read+close via scanReadFile (zero fstat, zero fd-table lock).
+   if (h != NO_HANDLE && fbuf.len >= 8192u64) {
+     val lim = if (fbuf.len > BIN_PROBE) { BIN_PROBE } else { fbuf.len }
+-    val got = rgReadFile(fs, h, nm, fbuf, lim)
++    val got = fs.scanReadFile(h, nm, fbuf.sub(0u64, lim))
+     if (got < lim) {
+       if (got == 0u64) { return Bytes() }
+       var out = Bytes.withCapacity(got)
+@@ -1888,7 +1888,7 @@
+   // openat + read + close in ONE FFI call — ZERO fstat, ZERO fd-table tracking, ZERO alloc!
+   if (!part && (cfg.opts & O_ZIP) == 0u64 && size <= FAST_READ_CAP) {
+     if (fbuf.len < size + 64u64) { fbuf.resize(size + 64u64, 0u8) }
+-    var got = if (h != NO_HANDLE) { rgReadFile(fs, h, nm, fbuf, size) } else { fsFail - 1u64 }
++    var got = if (h != NO_HANDLE) { fs.scanReadFile(h, nm, fbuf.sub(0u64, size)) } else { fsFail - 1u64 }
+     var viaOwn = false
+     var tries = 0u64
+     while ((got == fsFail - 1u64 || (got == fsFail && !viaOwn)) && tries < RETRIES) {
+@@ -1905,7 +1905,7 @@
+         }
+       }
+       if (own[0] != NO_HANDLE) {
+-        got = rgReadFile(fs, own[0], nm, fbuf, size)
++        got = fs.scanReadFile(own[0], nm, fbuf.sub(0u64, size))
+         viaOwn = true
+       }
+       tries = tries + 1u64
+@@ -4086,7 +4086,7 @@
+ partial fun parseIgnoreFileFast(fs: &mut Fs, h: U64, nm: &Bytes, fbuf: &mut Buf<U8>,
+     igScratch: &mut Buf<U8>, added: U64, depth: U64, kind: U64): U64 {
+   if (fbuf.len < 8192u64) { fbuf.resize(8192u64, 0u8) }
+-  val got = rgReadFile(fs, h, nm, fbuf, 8192u64)
++  val got = fs.scanReadFile(h, nm, fbuf.sub(0u64, 8192u64))
+   if (got >= fsFail - 3u64 || got == 0u64) { return added }
+   if (got < 8192u64) {
+     return parseInto(fbuf.sub(0u64, got), igScratch, added, depth, kind)
+@@ -4394,7 +4394,7 @@
+   if (checkIg || sortedMode) {
+     var pk = 0u64
+     while (pk < nbytes) decreases (nbytes - pk) {
+-      val (next, tag, nameAt, nl) = rgEntry(m, pk, nbytes, native)
++      val (next, tag, nameAt, nl) = scanNameEntry(m, pk, nbytes, native)
+       if (next <= pk || next > nbytes) { break }
+       if (tag != 0u8) {
+         if (sortedMode) { dirRecs.push(pk) }
+@@ -4482,7 +4482,7 @@
+     var runKeyLen = 0u64
+     for (ri in 0u64 until dirRecs.len) {
+       val k = dirRecs[ri]
+-      val (next, kindByte, nameAt, nl) = rgEntry(m, k, nbytes, native)
++      val (next, kindByte, nameAt, nl) = scanNameEntry(m, k, nbytes, native)
+       if (next <= k) { break }
+       val cls = if (depthSkip) { K_SKIP } else if (useBase) {
+         classifyEntryFast(cfg, baseRules, baseRuleIdx, activeAnch, wAbs, abs.len, wComps, depth, m.sub(nameAt, nl), kindByte)
+@@ -4540,7 +4540,7 @@
+   }
+   var k = 0u64
+   while (k < nbytes) decreases (nbytes - k) {
+-    val (next, kindByte, nameAt, nl) = rgEntry(m, k, nbytes, native)
++    val (next, kindByte, nameAt, nl) = scanNameEntry(m, k, nbytes, native)
+     if (next <= k || next > nbytes) { break }
+     if (kindByte != 0u8) {
+       val cls = if (depthSkip) { K_SKIP } else if (useBase) {
+@@ -4665,7 +4665,7 @@
+         if (h >= fsFail - 1u64) {
+           dirProbeErr(fs, curJob.sub(relOff, relLen), curJob.sub(dispOff, dispLen), errB)
+         } else {
+-          val r0 = rgSlim(fs, h, scanBuf, 0u64)
++          val r0 = fs.scanReadNames(h, scanBuf)
+           if (r0 != fsFail) {
+             val eof0 = (r0 & 0x4000000000000000u64) != 0u64
+             val n0 = r0 & 0x1FFFFFFFFFFFFFFFu64
+@@ -4682,7 +4682,7 @@
+               if (n0 > 0u64 && n0 <= scanBuf.len) { bigBuf.append(scanBuf.sub(0u64, n0)) }
+               var more = true
+               while (more) {
+-                val rn = rgSlim(fs, h, scanBuf, 0u64)
++                val rn = fs.scanReadNames(h, scanBuf)
+                 if (rn == fsFail) { more = false } else {
+                   val eof = (rn & 0x4000000000000000u64) != 0u64
+                   val nn = rn & 0x1FFFFFFFFFFFFFFFu64
+@@ -4848,7 +4848,7 @@
+     var rActiveAnch = Buf<U64>()
+     val emptyB = Bytes()
+     val emptyIdx = Buf<U64>()
+-    val r0 = rgSlim(cur, rh, rScanBuf, 0u64)
++    val r0 = cur.scanReadNames(rh, rScanBuf)
+     if (r0 != fsFail) {
+       val eof0 = (r0 & 0x4000000000000000u64) != 0u64
+       val n0 = r0 & 0x1FFFFFFFFFFFFFFFu64
+@@ -4862,7 +4862,7 @@
+         if (n0 > 0u64 && n0 <= rScanBuf.len) { rBigBuf.append(rScanBuf.sub(0u64, n0)) }
+         var more = true
+         while (more) {
+-          val rn = rgSlim(cur, rh, rScanBuf, 0u64)
++          val rn = cur.scanReadNames(rh, rScanBuf)
+           if (rn == fsFail) { more = false } else {
+             val eof = (rn & 0x4000000000000000u64) != 0u64
+             val nn = rn & 0x1FFFFFFFFFFFFFFFu64
+--- src/portable.clvr
++++ src/portable.clvr
+@@ -1,42 +1 @@
+ package clevergrep
+-
+-// Portable capability adapters for the 0.2.3 release.
+-// Turn complete 43-byte directory records into packed name records in place.
+-// The output cursor advances more slowly than the input cursor.
+-partial fun rgSlim(fs: &mut Fs, h: U64, buf: &mut Bytes, mode: U64): U64 {
+-  val n = fs.scanRead(h, buf)
+-  if (n > buf.len) { return fsFail }
+-  var r = 0u64
+-  var w = 0u64
+-  while (r < n) {
+-    if (n - r < 43u64) { return fsFail }
+-    val len = ld16(buf, r + 1u64)
+-    if (len == 0u64 || len > n - r - 43u64) { return fsFail }
+-    for (i in 0u64 until 3u64) { buf[w+i] = buf[r+i] }
+-    for (i in 0u64 until 8u64) {
+-      buf[w+3u64+i] = if (mode == 1u64) { buf[r+19u64+i] } else { 0u8 }
+-    }
+-    for (i in 0u64 until len) { buf[w+11u64+i] = buf[r+43u64+i] }
+-    w = w + 11u64 + len
+-    r = r + 43u64 + len
+-  }
+-  w
+-}
+-
+-fun rgReadFile(fs: &mut Fs, h: U64, name: &Bytes, buf: &mut Bytes, limit: U64): U64 {
+-  if (limit > buf.len) { return fsFail }
+-  val f = fs.scanOpenFile(h, name)
+-  if (f >= fsFail - 3u64) { return f }
+-  val r = fs.read(f, buf.sub(0u64, limit))
+-  fs.close(f)
+-  r
+-}
+-
+-fun rgEntry(m: &Bytes, k: U64, end: U64, native: Bool): (U64, U8, U64, U64) {
+-  if (native || end > m.len || k >= end || end - k < 11u64) {
+-    return (0u64, 0u8, 0u64, 0u64)
+-  }
+-  val n = ld16(m, k+1u64)
+-  if (n == 0u64 || n > end-k-11u64) { return (0u64, 0u8, 0u64, 0u64) }
+-  (k + 11u64 + n, m[k], k + 11u64, n)
+-}

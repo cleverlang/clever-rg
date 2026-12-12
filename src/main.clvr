@@ -1,12 +1,10 @@
-package rg
+package clevergrep
 
-import rgcore.{parseIgnore, verdict, K_GLOBAL, K_EXCLUDE, K_GITIGNORE, K_IGNORE, K_RGIGNORE, findByteIn, findLastByteIn, nextNl, lineStartAtOrAfter, countNl}
-import regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_size, clever_regex_is_error, clever_regex_error_code}
+import self.rgcore.{parseIgnore, verdict, K_GLOBAL, K_EXCLUDE, K_GITIGNORE, K_IGNORE, K_RGIGNORE, findByteIn, findLastByteIn, nextNl, lineStartAtOrAfter, countNl, rarePair, findLit}
+import self.regex.{clever_regex_compile, clever_regex_compile_size, clever_regex_ws_size, clever_regex_is_error, clever_regex_error_code}
 
-// clever-rg: `clever-rg [OPTIONS] PATTERN [PATH...]`, ripgrep's defaults and output (when its
-// output is not a terminal). docs/DESIGN.md has the design; src/search.clvr the search of one
-// range, src/walk.clvr (generated) the walk, core/ the proven word steps and the gitignore
-// matcher.
+// clevergrep: `clevergrep [OPTIONS] PATTERN [PATH...]`, Search logic lives in src/search.clvr,
+// directory traversal in src/walk.clvr and ignore rules in src/rgcore/.
 
 const WS_CHUNK: U64 = 12582912u64           // one task's workspaces: the regex's (below WS_LIT,
                                             // 6 MiB), the required literal's (6 MiB)
@@ -15,10 +13,10 @@ const BATCH_CAP: U64 = 16777216u64          // 16 MiB of file contents per batch
                                             // are reused: a larger one costs page faults)
 const MAX_FILES: U64 = 4096u64
 const MIN_TASK: U64 = 262144u64             // at least 256 KiB per task
-const OBUF_CAP: U64 = 1048576u64
+const OBUF_CAP: U64 = 65536u64
 const IG_CAP: U64 = 4194304u64
-const ABS_CAP: U64 = 65536u64
-const MAX_DEPTH: U64 = 4096u64
+const ABS_CAP: U64 = 8192u64
+const MAX_DEPTH: U64 = 256u64
 const BIN_PROBE: U64 = 65536u64             // ripgrep's first buffer: a NUL there skips a walked file
 
 // registers (U64 each, in Ctx.regs)
@@ -34,18 +32,40 @@ const R_TASKS: U64 = 64u64
 const R_OPTS: U64 = 72u64
 const R_ERR: U64 = 80u64
 const R_NTARGET: U64 = 88u64
-const R_LASTSIZE: U64 = 96u64
 const R_DEEP: U64 = 104u64
 const R_HUGECOUNT: U64 = 112u64
-const R_THREADS: U64 = 120u64
 const R_BATCHNL: U64 = 128u64        // the newlines of the last batch searched (-n)
+const R_MAXCOUNT: U64 = 136u64       // -m (0: no limit)
+const R_BEFORE: U64 = 144u64         // -B
+const R_AFTER: U64 = 152u64          // -A
+const R_SEPSKIP: U64 = 160u64        // bytes of the run's first file separator still to drop
+const R_SEARCHED: U64 = 192u64       // 1: the walk found a file to search
+const R_OUTSIDE: U64 = 200u64        // 1: this walk's root is outside the working directory
+const R_GFLAGS: U64 = 168u64         // GF_*
+const R_MAXDEPTH: U64 = 176u64       // --max-depth + 1 (0: no limit)
+const R_MAXFS: U64 = 184u64          // --max-filesize (0: no limit)
 
 // options
 const O_HIDDEN: U64 = 1u64
 const O_NOIGNORE: U64 = 2u64
 const O_NAME: U64 = 4u64
 const O_PERLINE: U64 = 8u64
-const O_LINENO: U64 = 16u64
+const O_INVERT: U64 = 16u64         // -v
+const O_QUIET: U64 = 32u64          // -q
+const O_ONLY: U64 = 64u64           // -o
+const O_COLUMN: U64 = 128u64        // --column
+const O_VIMGREP: U64 = 256u64       // --vimgrep
+const O_COUNTM: U64 = 512u64        // --count-matches
+const O_NULL: U64 = 1024u64         // --null
+const O_HEADING: U64 = 2048u64      // --heading
+const O_NOVCS: U64 = 4096u64        // --no-ignore-vcs: no .gitignore, exclude or global git ignore
+const O_NODOT: U64 = 8192u64        // --no-ignore-dot: no .ignore or .rgignore
+const O_NOPARENT: U64 = 16384u64    // --no-ignore-parent: no ignore files above the search root
+const O_NOEXCLUDE: U64 = 32768u64   // --no-ignore-exclude
+const O_NOGLOBAL: U64 = 65536u64    // --no-ignore-global
+const O_NOREQGIT: U64 = 131072u64   // --no-require-git: .gitignore outside a repository too
+const O_REPLACE: U64 = 262144u64    // -r
+const O_ZIP: U64 = 524288u64        // -z
 
 // file table flags
 const F_NAMED: U64 = 1u64
@@ -57,10 +77,11 @@ const K_SKIP: U64 = 0u64
 const K_FILE: U64 = 1u64
 const K_DIR: U64 = 2u64
 
-data Ctx(val prog: Bytes, val lit: Bytes, val batch: Bytes, val ft: Bytes, val paths: Buf<Bytes>,
+data Ctx(val prog: Bytes, val progAscii: Bytes, val lit: Bytes, val litPat: Bytes, val batch: Bytes, val ft: Bytes, val paths: Buf<Bytes>,
   val ig: Bytes, val abs: Bytes,
   val comps: Bytes, val disp: Bytes, val tgt: Buf<Bytes>, val globalIg: Bytes, val regs: Bytes,
-  val counts: Bytes, val errs: Buf<Bytes>)
+  val counts: Bytes, val errs: Buf<Bytes>, val globs: Bytes, val types: Bytes, val repl: Bytes,
+  val globsOut: Bytes)
 
 fun reg(cx: &Ctx, r: U64): U64 = rd64(cx.regs, r)
 fun setReg(cx: &mut Ctx, r: U64, v: U64) { wr64(cx.regs, r, v) }
@@ -78,7 +99,7 @@ fun flushOut(out: &mut Out, ob: &mut Bytes) {
 }
 
 fun emit(out: &mut Out, ob: &mut Bytes, b: &Bytes) {
-  if (b.len > OBUF_CAP) {
+  if (b.len >= 65536u64) {
     flushOut(out, ob)
     out.write(b)
     return
@@ -329,11 +350,24 @@ fun readInto(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
     got = got + r
   }
   fs.close(h)
+  // a UTF-8 byte order mark is not part of the text (ripgrep drops it)
+  if (hasBom(cx.batch.sub(used, got), got)) {
+    var t = Bytes.withCapacity(got)
+    if (got > 3u64) {
+      t.append(cx.batch.sub(used + 3u64, got - 3u64))
+      cx.batch.sub(used, got - 3u64).copyFrom(t)
+    }
+    got = got - 3u64
+  }
   if (got == 0u64) { return }
   var flags = if (named) { F_NAMED } else { 0u64 }
   if (named) {
     val z = findByteIn(cx.batch, used, used + got, 0u8)
-    if (z < used + got) { flags = flags | F_BINARY | ((z - used) << 8) }
+    if (z < used + got) {
+      flags = flags | F_BINARY | ((z - used) << 8)
+      // NUL ends a line in a named binary file, as in ripgrep
+      for (i in z until used + got) { if (cx.batch[i] == 0u8) { cx.batch[i] = 10u8 } }
+    }
   } else {
     // a walked file with a NUL byte anywhere is skipped (docs/DESIGN.md, binary files)
     if (findByteIn(cx.batch, used, used + got, 0u8) < used + got) { return }
@@ -366,7 +400,7 @@ fun pathProblem(fs: &mut Fs, path: &Bytes, named: Bool): Bytes {
   if (fs.fileSizeCode(path) == fsFail - 1u64) { return (b": No such file or directory (os error 2)") }
   if (fs.mtime(path) == fsFail) {
     if (!named) { return Bytes() }
-    return (b": a symbolic link, which clever-rg does not follow")
+    return (b": a symbolic link, which clevergrep does not follow")
   }
   b": cannot be opened"
 }
@@ -381,22 +415,6 @@ fun openError(fs: &mut Fs, cx: &mut Ctx, path: &Bytes, disp: &Bytes, named: Bool
   msg.append(why)
   cx.errs.push(msg)
   setReg(cx, R_ERR, 1u64)
-}
-
-// An empty listing: an empty directory, or one that could not be opened, whose view fails
-// every lookup (where an empty directory's answers Missing).
-fun dirProbe(fs: &mut Fs, cx: &mut Ctx): U64 {
-  if (fs.fileSizeCode(b"clever-rg-probe") == fsFail) {
-    val dl = reg(cx, R_DISPLEN)
-    var msg = Bytes()
-    if (dl == 0u64) { msg.push(46u8) }
-    else if (dl == 1u64) { msg.append(cx.disp.sub(0u64, 1u64)) }
-    else { msg.append(cx.disp.sub(0u64, dl - 1u64)) }
-    msg.append(b": cannot be read")
-    cx.errs.push(msg)
-    setReg(cx, R_ERR, 1u64)
-  }
-  0u64
 }
 
 // A file larger than a batch: read and searched in batch-sized windows that end at a line
@@ -433,6 +451,14 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
       }
       fill = fill + r
     }
+    if (first && hasBom(cx.batch, fill)) {
+      var t = Bytes.withCapacity(fill)
+      if (fill > 3u64) {
+        t.append(cx.batch.sub(3u64, fill - 3u64))
+        cx.batch.sub(0u64, fill - 3u64).copyFrom(t)
+      }
+      fill = fill - 3u64
+    }
     if (fill == 0u64) { break }
     if (!named && findByteIn(cx.batch, 0u64, fill, 0u8) < fill) {
       // a NUL in a walked file: the file is skipped (what an earlier window printed stays)
@@ -445,6 +471,9 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
         binary = true
         nulAt = offset + z
       }
+    }
+    if (named && binary) {
+      for (i in carryLen until fill) { if (cx.batch[i] == 0u8) { cx.batch[i] = 10u8 } }
     }
     first = false
     if (!eof && cap < MAX_LINE_BUF && findLastByteIn(cx.batch, 0u64, fill, 10u8) >= fill) {
@@ -492,55 +521,11 @@ fun readHuge(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mu
 
 // ---------------------------------------------------------------- the walk's steps
 
-// The names of the view's directory, in byte order.
-fun listDir(fs: &mut Fs): Buf<Bytes> {
-  var names = Buf<Bytes>()
-  var name = Bytes.zeros(1024u64)
-  var k = 0u64
-  while (k < 100000000u64) decreases (100000000u64 - k) {
-    val n = fs.entry(b".", k, name)
-    if (n == fsFail) { break }
-    k = k + 1u64
-    if (n > 0u64 && n <= 1024u64) {
-      var nm = Bytes.zeros(n)
-      nm.copyFrom(name.sub(0u64, n))
-      names.push(nm)
-    }
-  }
-  names
-}
-
-fun hasName(names: &Buf<Bytes>, n: &Bytes): Bool {
-  var i = 0u64
-  while (i < names.len) decreases (names.len - i) {
-    val x = names[i].share()
-    // names in byte order: past `.`-names nothing more to find
-    if (x.len > 0u64 && x[0] > 46u8) { return false }
-    if (x == n) { return true }
-    i = i + 1u64
-  }
-  false
-}
-
-// A directory entered: its ignore files loaded (rules for paths below `depth` components).
-// Returns whether it is inside a git repository.
-fun enterDir(fs: &mut Fs, cx: &mut Ctx, names: &Buf<Bytes>, depth: U64, repo0: Bool): Bool {
-  if (opt(cx, O_NOIGNORE)) { return repo0 }
-  val git = hasName(names, b".git")
-  val repo = repo0 || git
-  if (git && !repo0) {
-    // a repository's root: the global excludes and .git/info/exclude, lowest first
-    if (cx.globalIg.len > 0u64) {
-      val g = cx.globalIg.share()
-      val e = parseIgnore(g, cx.ig, reg(cx, R_IGEND), depth, K_GLOBAL)
-      setReg(cx, R_IGEND, e)
-    }
-    loadIgnore(fs, cx, b".git/info/exclude", depth, K_EXCLUDE)
-  }
-  if (repo && hasName(names, b".gitignore")) { loadIgnore(fs, cx, b".gitignore", depth, K_GITIGNORE) }
-  if (hasName(names, b".ignore")) { loadIgnore(fs, cx, b".ignore", depth, K_IGNORE) }
-  if (hasName(names, b".rgignore")) { loadIgnore(fs, cx, b".rgignore", depth, K_RGIGNORE) }
-  repo
+fun cat(a: &Bytes, b: &Bytes): Bytes {
+  var o = Bytes.withCapacity(a.len + b.len)
+  o.append(a)
+  o.append(b)
+  o
 }
 
 fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64, kind: U64) {
@@ -560,47 +545,6 @@ fun loadIgnore(fs: &mut Fs, cx: &mut Ctx, name: &Bytes, depth: U64, kind: U64) {
   setReg(cx, R_IGEND, e)
 }
 
-// What an entry of the walked directory is: skipped (hidden, ignored, neither a regular file
-// nor a directory, a symbolic link), a file (its size in R_LASTSIZE) or a directory.
-fun entryKind(fs: &mut Fs, cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
-  if (nm.len == 0u64) { return K_SKIP }
-  if (nm[0] == 46u8 && !opt(cx, O_HIDDEN)) { return K_SKIP }
-  val sz = fs.fileSizeCode(nm)
-  val file = sz < fsFail - 1u64
-  val dir = !file && fs.isDir(nm) == 1u64
-  if (!file && !dir) { return K_SKIP }
-  setReg(cx, R_LASTSIZE, sz)
-  val igEnd = reg(cx, R_IGEND)
-  if (!opt(cx, O_NOIGNORE) && igEnd > 0u64 && depth < MAX_DEPTH) {
-    val al = reg(cx, R_ABSLEN)
-    if (al + nm.len > ABS_CAP) { return K_SKIP }
-    cx.abs.sub(al, nm.len).copyFrom(nm)
-    cx.comps.storeLe32(depth * 8u64, al.truncU32())
-    cx.comps.storeLe32(depth * 8u64 + 4u64, (al + nm.len).truncU32())
-    if (verdict(cx.ig, 0u64, igEnd, cx.abs, cx.comps, depth + 1u64, dir) == 1u64) { return K_SKIP }
-  }
-  if (dir) { K_DIR } else { K_FILE }
-}
-
-// Into a directory of the walk: its name joins the path (ignore matching) and the display
-// path. Returns what to restore.
-fun pushDir(cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
-  val al = reg(cx, R_ABSLEN)
-  val dl = reg(cx, R_DISPLEN)
-  pushAbs(cx, nm, depth)
-  if (dl + nm.len + 1u64 <= ABS_CAP) {
-    cx.disp.sub(dl, nm.len).copyFrom(nm)
-    cx.disp[dl + nm.len] = 47u8
-    setReg(cx, R_DISPLEN, dl + nm.len + 1u64)
-  }
-  al | (dl << 32)
-}
-
-fun popDir(cx: &mut Ctx, save: U64) {
-  setReg(cx, R_ABSLEN, save & 0xFFFFFFFFu64)
-  setReg(cx, R_DISPLEN, save >> 32)
-}
-
 // Into an ancestor of the search root (or a walked directory): the path only.
 fun pushAbs(cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
   val al = reg(cx, R_ABSLEN)
@@ -614,17 +558,7 @@ fun pushAbs(cx: &mut Ctx, nm: &Bytes, depth: U64): U64 {
   al | (reg(cx, R_DISPLEN) << 32)
 }
 
-fun popAbs(cx: &mut Ctx, save: U64) { setReg(cx, R_ABSLEN, save & 0xFFFFFFFFu64) }
-
 fun targetComp(cx: &Ctx, depth: U64): Bytes = if (depth < cx.tgt.len) { cx.tgt[depth].share() } else { Bytes() }
-
-fun readWalked(fs: &mut Fs, out: &mut Out, cx: &mut Ctx, wsa: &mut Bytes, oba: &mut Bytes, ob: &mut Bytes, nm: &Bytes, depth: U64) {
-  val dl = reg(cx, R_DISPLEN)
-  var disp = Bytes.zeros(dl + nm.len)
-  disp.sub(0u64, dl).copyFrom(cx.disp.sub(0u64, dl))
-  disp.sub(dl, nm.len).copyFrom(nm)
-  readInto(fs, out, cx, wsa, oba, ob, nm, reg(cx, R_LASTSIZE), disp, false)
-}
 
 fun deepDir(cx: &mut Ctx): U64 {
   setReg(cx, R_DEEP, reg(cx, R_DEEP) + 1u64)
@@ -637,6 +571,66 @@ fun isMeta(c: U8): Bool =
   c == 92u8 || c == 46u8 || c == 43u8 || c == 42u8 || c == 63u8 || c == 40u8 || c == 41u8 ||
   c == 124u8 || c == 91u8 || c == 93u8 || c == 123u8 || c == 125u8 || c == 94u8 || c == 36u8 ||
   c == 35u8 || c == 38u8 || c == 45u8 || c == 126u8
+
+// Compile a single regex into a tightly sized Bytes buffer so the large compile scratch
+// buffer (`cbuf`) is freed immediately on return rather than staying live for the entire run.
+fun compileWithBuf(cbuf: &mut Bytes, re: &Bytes, flags: U32): (Bytes, U64) {
+  val plen = clever_regex_compile(cbuf, re, flags)
+  if (clever_regex_is_error(plen)) { return (Bytes(), plen) }
+  var prog = Bytes.withCapacity(plen)
+  prog.append(cbuf.sub(0u64, plen))
+  (prog, plen)
+}
+
+fun compileAll(re: &Bytes, flags: U32, wantAscii: Bool, rlLit: &Bytes, wantLitProg: Bool): (Bytes, U64, Bytes, Bytes) {
+  var cbuf = Bytes.zeros(clever_regex_compile_size())
+  val (prog, plen) = compileWithBuf(cbuf, re, flags)
+  if (clever_regex_is_error(plen)) { return (Bytes(), plen, Bytes(), Bytes()) }
+  var progAscii = Bytes()
+  if (wantAscii) {
+    val (pa, palen) = compileWithBuf(cbuf, re, flags & ~32u32)
+    if (!clever_regex_is_error(palen)) { progAscii = pa }
+  }
+  var lit = Bytes()
+  if (wantLitProg && rlLit.len > 0u64) {
+    val (l0, llen) = compileWithBuf(cbuf, rlLit, flags)
+    if (!clever_regex_is_error(llen)) { lit = l0 }
+  }
+  (prog, plen, progAscii, lit)
+}
+
+fun isPureLitPat(pattern: &Bytes, fixed: Bool): Bool {
+  if (pattern.len == 0u64) { return false }
+  if (fixed) { return true }
+  for (i in 0u64 until pattern.len) { if (isMeta(pattern[i])) { return false } }
+  true
+}
+
+// Does `pattern` benefit from and allow a non-Unicode (`(?-u)`) ASCII fast-path program?
+// True when `!fixed && !ci && !pcre`, all bytes are ASCII (< 0x80), no inline flags `(?`,
+// no `\p`/`\P`/`\u`/`\U`/`\x`, AND at least one Unicode-expanded shorthand (`\w\W\d\D\s\S\b\B` or `-w`).
+fun wantsAsciiProg(pattern: &Bytes, fixed: Bool, ci: Bool, pcre: Bool, word: Bool): Bool {
+  if (fixed || ci || pcre || pattern.len == 0u64) { return false }
+  var hasShort = word
+  var i = 0u64
+  while (i < pattern.len) decreases (pattern.len - i) {
+    val c = pattern[i]
+    if (c >= 0x80u8) { return false }
+    if (c == 40u8 && i + 1u64 < pattern.len && pattern[i + 1u64] == 63u8) { return false }
+    if (c == 92u8) {
+      if (i + 1u64 >= pattern.len) { return false }
+      val e = pattern[i + 1u64]
+      if (e == 112u8 || e == 80u8 || e == 117u8 || e == 85u8 || e == 120u8) { return false }
+      if (e == 119u8 || e == 87u8 || e == 100u8 || e == 68u8 || e == 115u8 || e == 83u8 || e == 98u8 || e == 66u8) {
+        hasShort = true
+      }
+      i = i + 2u64
+    } else {
+      i = i + 1u64
+    }
+  }
+  hasShort
+}
 
 // The regex of -F: every metacharacter escaped.
 fun escapeFixed(p: &Bytes): Bytes {
@@ -652,6 +646,29 @@ fun bytesAt(h: &Bytes, i: U64, n: &Bytes): Bool {
   if (i > h.len || h.len - i < n.len) { return false }
   for (k in 0u64 until n.len) { if (h[i + k] != n[k]) { return false } }
   true
+}
+
+// In line-only searches, X\w+ and (?<=X)\w+ both require just a literal X
+// followed by a word character. A trailing + never changes line membership.
+// Restrict the plan to nonempty printable ASCII literals and one final class.
+fun wordPrefix(p: &Bytes, pcre: Bool): Bytes {
+  val behind = pcre && bytesAt(p, 0u64, b"(?<=")
+  val first = if (behind) { 4u64 } else { 0u64 }
+  var i = first
+  while (i < p.len) decreases (p.len - i) {
+    val c = p[i]
+    if (c < 32u8 || c >= 127u8 || isMeta(c)) { break }
+    i = i + 1u64
+  }
+  if (i == first || i >= p.len || (behind && p[i] != 41u8)) { return Bytes() }
+  // Longer lookbehinds must go through the compiler for its 255-byte limit.
+  if (i - first > 255u64) { return Bytes() }
+  val start = if (behind) { i + 1u64 } else { i }
+  if (p.len - start != 2u64 && (p.len - start != 3u64 || p[start + 2u64] != 43u8)) { return Bytes() }
+  if (!bytesAt(p, start, b"\\w")) { return Bytes() }
+  var result = Bytes()
+  result.append(p.sub(first, i - first))
+  result
 }
 
 // The longest literal every match of `p` holds, or nothing (ripgrep's inner literal idea).
@@ -961,7 +978,326 @@ fun fullPath(p: &Bytes, cwd: &Bytes, atSlash: Bool): Bytes {
 }
 
 fun usage(err: &mut Out) {
-  err.println(b"usage: clever-rg [-i] [-F] [-w] [-c] [-l] [-n] [-N] [-H] [--no-filename] [-j N] [--hidden] [--no-ignore] PATTERN [PATH ...]")
+  err.println(b"usage: clevergrep [-i|-s|-S] [-F] [-w] [-x] [-v] [-c] [-l] [-n] [-N] [-H] [-q] [-m N] [--files-without-match] [--no-filename] [--no-messages] [-j N] [--hidden] [--no-ignore] [--sort path|none] PATTERN [PATH ...]\n       clevergrep --files [PATH ...]")
+}
+
+// Output of the run: the first file separator (see R_SEPSKIP) is dropped.
+fun emitRun(out: &mut Out, ob: &mut Bytes, cx: &mut Ctx, b: &Bytes) {
+  val k = reg(cx, R_SEPSKIP)
+  if (k > 0u64 && b.len > 0u64) {
+    setReg(cx, R_SEPSKIP, 0u64)
+    val sepIs = if (k == 1u64) { b[0] == 10u8 } else { b.len >= 3u64 && b[0] == 45u8 && b[1] == 45u8 && b[2] == 10u8 }
+    if (sepIs) {
+      if (b.len > k) { emit(out, ob, b.sub(k, b.len - k)) }
+      return
+    }
+  }
+  emit(out, ob, b)
+}
+
+// -g GLOB as an ignore line: a glob whitelists (`!GLOB`), `!GLOB` ignores (`GLOB`)
+// (`{a,b}` alternatives become one line each).
+fun globLine(g: &Bytes): Bytes {
+  var t = Bytes()
+  if (g.len == 0u64) { return t }
+  val neg = g[0] == 33u8
+  val body = if (neg) { copyBytes(g.sub(1u64, g.len - 1u64)) } else { copyBytes(g) }
+  val alts = expandBraces(body)
+  for (k in 0u64 until alts.len) {
+    val a = alts[k].share()
+    if (!neg) { t.push(33u8) }
+    if (a.len > 0u64 && a[0] == 35u8) { t.push(92u8) }
+    t.append(a)
+    t.push(10u8)
+  }
+  t
+}
+
+// `x{a,b}y` as `xay`, `xby` (nested groups too); a glob with no group, or an unclosed one, as is.
+fun expandBraces(g: &Bytes): Buf<Bytes> {
+  var work = Buf<Bytes>()
+  work.push(copyBytes(g))
+  var done = Buf<Bytes>()
+  var fuel = 4096u64
+  while (work.len > 0u64 && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val w = work[work.len - 1u64].share()
+    val popped = work.pop()
+    // the first `{` (not escaped) and its matching `}`
+    var open = w.len
+    var close = w.len
+    var depth = 0u64
+    var i = 0u64
+    while (i < w.len) decreases (w.len - i) {
+      val c = w[i]
+      if (c == 92u8) { i = i + 1u64 }
+      else if (c == 123u8) {
+        if (depth == 0u64 && open == w.len) { open = i }
+        depth = depth + 1u64
+      } else if (c == 125u8 && depth > 0u64) {
+        depth = depth - 1u64
+        if (depth == 0u64 && close == w.len) {
+          close = i
+          i = w.len
+        }
+      }
+      i = i + 1u64
+    }
+    if (open == w.len || close == w.len || done.len + work.len > 1024u64) {
+      done.push(w)
+    } else {
+      // split the group at its top-level commas
+      var a = open + 1u64
+      var d2 = 0u64
+      var j = open + 1u64
+      while (j <= close) decreases (close + 1u64 - j) {
+        val c = w[j]
+        if (c == 92u8 && j + 1u64 < close) { j = j + 1u64 }
+        else if (c == 123u8) { d2 = d2 + 1u64 }
+        else if (c == 125u8 && d2 > 0u64) { d2 = d2 - 1u64 }
+        else if ((c == 44u8 && d2 == 0u64) || j == close) {
+          var o = Bytes()
+          o.append(w.sub(0u64, open))
+          o.append(w.sub(a, j - a))
+          o.append(w.sub(close + 1u64, w.len - close - 1u64))
+          work.push(o)
+          a = j + 1u64
+        }
+        j = j + 1u64
+      }
+    }
+  }
+  // work was a stack: put the alternatives back in order
+  var r = Buf<Bytes>()
+  var n = done.len
+  while (n > 0u64) decreases (n) {
+    n = n - 1u64
+    r.push(done[n].share())
+  }
+  r
+}
+fun globWhitelists(g: &Bytes): Bool = g.len > 0u64 && g[0] != 33u8
+
+// Ignore lines parsed into a rule arena at `depth` (empty: none)
+fun rulesOf(text: &Bytes, depth: U64): Bytes {
+  if (text.len == 0u64) { return Bytes() }
+  var ar = Bytes.zeros(65536u64 + text.len * 16u64)
+  val e = parseIgnore(text, ar, 0u64, depth, K_GLOBAL)
+  copyBytes(ar.sub(0u64, e))
+}
+
+// The globs of a type in typeTable() ("a,b,c"), or empty
+// (`all`: every type's globs)
+fun typeGlobs(name: &Bytes): Bytes {
+  var p = 0u64
+  val t = typeTable()
+  val all = name == b"all"
+  var o = Bytes()
+  while (p < t.len) decreases (t.len - p) {
+    val e = nextNl(t, p, t.len)
+    val c = findByteIn(t, p, e, 58u8)
+    if (c < e && (all || copyBytes(t.sub(p, c - p)) == name)) {
+      if (o.len > 0u64) { o.push(44u8) }
+      o.append(t.sub(c + 1u64, e - c - 1u64))
+    }
+    p = e + 1u64
+  }
+  o
+}
+
+// -g lines for a search root outside the working directory: ripgrep matches its globs against
+// the path as given there, where a glob anchored by a `/` (other than a leading `**/`) does not
+// match; the rest match by name (or across folders).
+fun unanchoredLines(text: &Bytes): Bytes {
+  var o = Bytes()
+  var p = 0u64
+  while (p < text.len) decreases (text.len - p) {
+    val e = nextNl(text, p, text.len)
+    var b = p
+    if (b < e && text[b] == 33u8) { b = b + 1u64 }
+    if (b < e && text[b] == 92u8) { b = b + 1u64 }
+    val dstar = e >= b + 3u64 && text[b] == 42u8 && text[b + 1u64] == 42u8 && text[b + 2u64] == 47u8
+    val slash = e > b + 1u64 && findByteIn(text, b, e - 1u64, 47u8) < e - 1u64
+    if (dstar || !slash) {
+      o.append(text.sub(p, e - p))
+      o.push(10u8)
+    }
+    p = e + 1u64
+  }
+  o
+}
+
+// --type-list: ripgrep's format, "name: a, b"
+fun printTypeList(out: &mut Out) {
+  val t = typeTable()
+  var o = Bytes()
+  for (k in 0u64 until t.len) {
+    val c = t[k]
+    if (c == 58u8) {
+      o.push(58u8)
+      o.push(32u8)
+    } else if (c == 44u8) {
+      o.push(44u8)
+      o.push(32u8)
+    } else { o.push(c) }
+  }
+  out.write(o)
+}
+
+// --max-filesize: digits, then K, M or G (powers of 1024); 0 when malformed
+fun parseSize(v: &Bytes): U64 {
+  if (v.len == 0u64) { return 0u64 }
+  val last = v[v.len - 1u64]
+  val mul = if (last == 75u8) { 1024u64 } else if (last == 77u8) { 1048576u64 } else if (last == 71u8) { 1073741824u64 } else { 1u64 }
+  val digits = if (mul > 1u64) { copyBytes(v.sub(0u64, v.len - 1u64)) } else { copyBytes(v) }
+  if (!allDigits(digits)) { return 0u64 }
+  parseNum(digits) * mul
+}
+
+// All of standard input
+fun readAllIn(inp: &mut In): Bytes {
+  var o = Buf<U8>()
+  var chunk = Bytes.zeros(262144u64)
+  var fuel = 1u64 << 40
+  while (fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val r = inp.read(chunk)
+    if (r == 0u64 || r == fsFail || r > chunk.len) { fuel = 0u64 } else { o.append(chunk.sub(0u64, r)) }
+  }
+  var b = Bytes.withCapacity(o.len)
+  if (o.len > 0u64) { b.append(o) }
+  b
+}
+
+// The capture groups of `re` in order (group 0, the match, first): each one's name, or empty.
+fun groupNames(re: &Bytes, fixed: Bool): Buf<Bytes> {
+  var names = Buf<Bytes>()
+  names.push(Bytes())
+  if (fixed) { return names }
+  var i = 0u64
+  var cls = 0u64   // depth inside [...]
+  while (i < re.len) decreases (re.len - i) {
+    val c = re[i]
+    if (c == 92u8) { i = i + 2u64 }
+    else if (cls > 0u64) {
+      if (c == 91u8) { cls = cls + 1u64 } else if (c == 93u8) { cls = cls - 1u64 }
+      i = i + 1u64
+    } else if (c == 91u8) {
+      cls = 1u64
+      i = i + 1u64
+      // a `]` first (after `^`) is a member
+      if (i < re.len && re[i] == 94u8) { i = i + 1u64 }
+      if (i < re.len && re[i] == 93u8) { i = i + 1u64 }
+    } else if (c == 40u8) {
+      if (i + 1u64 < re.len && re[i + 1u64] == 63u8) {
+        // (?P<name> or (?<name>: named; any other (?...: not a group
+        var q = i + 2u64
+        if (q < re.len && re[q] == 80u8) { q = q + 1u64 }
+        if (q < re.len && re[q] == 60u8) {
+          var e = q + 1u64
+          while (e < re.len && re[e] != 62u8) decreases (re.len - e) { e = e + 1u64 }
+          names.push(copyBytes(re.sub(q + 1u64, e - q - 1u64)))
+        }
+      } else { names.push(Bytes()) }
+      i = i + 1u64
+    } else { i = i + 1u64 }
+  }
+  names
+}
+
+fun nameChar(c: U8): Bool = (c >= 48u8 && c <= 57u8) || (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || c == 95u8
+
+// -r REPLACEMENT as a template: [0, len (4 LE), bytes] for literal text, [1, group (4 LE)] for
+// a group (Rust's syntax: $$, $N, $name (the longest [_0-9A-Za-z] run), ${name}). A name that is
+// no group expands to nothing.
+fun replTemplate(r: &Bytes, names: &Buf<Bytes>): Bytes {
+  var t = Bytes()
+  var lit = Bytes()
+  var i = 0u64
+  while (i < r.len) decreases (r.len - i) {
+    val c = r[i]
+    var name = Bytes()
+    var isRef = false
+    if (c != 36u8) {
+      lit.push(c)
+      i = i + 1u64
+    } else if (i + 1u64 < r.len && r[i + 1u64] == 36u8) {
+      lit.push(36u8)
+      i = i + 2u64
+    } else if (i + 1u64 < r.len && r[i + 1u64] == 123u8) {
+      var j = i + 2u64
+      while (j < r.len && r[j] != 125u8) decreases (r.len - j) { j = j + 1u64 }
+      if (j >= r.len) {
+        lit.push(36u8)
+        i = i + 1u64
+      } else {
+        name = copyBytes(r.sub(i + 2u64, j - i - 2u64))
+        isRef = true
+        i = j + 1u64
+      }
+    } else {
+      var j = i + 1u64
+      while (j < r.len && nameChar(r[j])) decreases (r.len - j) { j = j + 1u64 }
+      if (j == i + 1u64) {
+        lit.push(36u8)
+        i = i + 1u64
+      } else {
+        name = copyBytes(r.sub(i + 1u64, j - i - 1u64))
+        isRef = true
+        i = j
+      }
+    }
+    if (isRef) {
+      if (lit.len > 0u64) {
+        t.push(0u8)
+        t.append(le32(lit.len))
+        t.append(lit)
+        lit = Bytes()
+      }
+      var idx = 4294967295u64
+      if (name.len > 0u64 && name.len < 10u64 && allDigits(name)) { idx = parseNum(name) } else {
+        for (k in 0u64 until names.len) { if (idx == 4294967295u64 && names[k].len > 0u64 && names[k] == name) { idx = k } }
+      }
+      if (idx != 4294967295u64) {
+        t.push(1u8)
+        t.append(le32(idx))
+      }
+    }
+  }
+  if (lit.len > 0u64) {
+    t.push(0u8)
+    t.append(le32(lit.len))
+    t.append(lit)
+  }
+  t
+}
+
+fun le32(v: U64): Bytes {
+  var t = Bytes.zeros(4u64)
+  t[0] = (v & 255u64).truncU8()
+  t[1] = ((v >> 8) & 255u64).truncU8()
+  t[2] = ((v >> 16) & 255u64).truncU8()
+  t[3] = ((v >> 24) & 255u64).truncU8()
+  t
+}
+
+fun allDigits(b: &Bytes): Bool {
+  if (b.len == 0u64) { return false }
+  for (k in 0u64 until b.len) { if (b[k] < 48u8 || b[k] > 57u8) { return false } }
+  true
+}
+
+// An upper-case ASCII letter in the pattern, not escaped (-S)
+fun hasUpper(p: &Bytes, fixed: Bool): Bool {
+  var k = 0u64
+  while (k < p.len) decreases (p.len - k) {
+    val c = p[k]
+    if (c == 92u8 && !fixed) { k = if (k + 2u64 > p.len) { p.len } else { k + 2u64 } } else {
+      if (c >= 65u8 && c <= 90u8) { return true }
+      k = k + 1u64
+    }
+  }
+  false
 }
 
 fun parseNum(b: &Bytes): U64 {
@@ -975,15 +1311,18 @@ fun parseNum(b: &Bytes): U64 {
 }
 
 @limits(heap = 8192 MiB)
-partial fun main(io: Io): U8 {
-  val (out, err, inp, fs, clock, rng, net, args) = io
+suspend fun main(io: Io): U8 {
+  val (out, err, inp, fs0, clock, rng, net, args) = io
+  var fs = fs0
   var ci = false
   var fixed = false
   var word = false
+  var pcre = false              // -P: PCRE syntax (look-arounds, back-references, ...)
   var mode = M_LINES
   var lineNo = false
   var forceName = 0u64          // 1: -H, 2: --no-filename
   var tasks = 24u64
+  var userTasks = false
   var opts = 0u64
   var pattern = Bytes()
   var havePat = false
@@ -991,10 +1330,43 @@ partial fun main(io: Io): U8 {
   val envThreads = args.env(b"CLEVER_THREADS") ?: Bytes()
   if (envThreads.len > 0u64) {
     val t = parseNum(envThreads)
-    if (t > 0u64) { tasks = t }
+    if (t > 0u64) {
+      tasks = t
+      userTasks = true
+    }
   }
   var count = false
   var list = false
+  var unsorted = false          // --sort none: a file's lines as soon as it is searched
+  var files = false             // --files: list what would be searched; no pattern
+  var caseMode = 0u64           // 0 -s (the default), 1 -i, 2 -S: the last one given decides
+  var invert = false            // -v
+  var lineX = false             // -x
+  var quiet = false             // -q
+  var without = false           // --files-without-match
+  var noMessages = false        // --no-messages
+  var maxSet = false            // -m N
+  var only = false              // -o
+  var column = false            // --column
+  var vimgrep = false           // --vimgrep
+  var countM = false            // --count-matches
+  var nul = false               // --null
+  var before = 0u64             // -B / -C
+  var after = 0u64              // -A / -C
+  var heading = false           // --heading
+  var replText = Bytes()        // -r
+  var zip = false               // -z
+  var replSet = false
+  var globText = Bytes()        // -g, as ignore lines (see Cfg.globs)
+  var globWl = false
+  var typeText = Bytes()        // -t / -T, as ignore lines
+  var typeSel = false
+  var typeNames = Buf<Bytes>()  // -t / -T names in order (typeNeg: 1 for -T)
+  var typeNeg = Buf<U8>()
+  var typeList = false
+  var maxDepth = 0u64           // --max-depth + 1
+  var maxFs = 0u64
+  var maxCount = 0u64
   var i = 0u64
   var dashdash = false
   while (i < args.len()) decreases (args.len() - i) {
@@ -1003,21 +1375,120 @@ partial fun main(io: Io): U8 {
     if (!dashdash && a.len > 1u64 && a[0] == 45u8) {
       if (a == b"--") { dashdash = true }
       else if (a == b"--hidden") { opts = opts | O_HIDDEN }
-      else if (a == b"--no-ignore" || a == b"-u") { opts = opts | O_NOIGNORE }
+      else if (a == b"--no-hidden") { opts = opts & ~O_HIDDEN }
+      else if (a == b"--no-ignore") { opts = opts | O_NOIGNORE }
+      else if (a == b"--ignore") { opts = opts & ~O_NOIGNORE }
+      else if (a == b"--no-ignore-vcs") { opts = opts | O_NOVCS }
+      else if (a == b"--no-ignore-dot") { opts = opts | O_NODOT }
+      else if (a == b"--no-ignore-parent") { opts = opts | O_NOPARENT }
+      else if (a == b"--no-ignore-exclude") { opts = opts | O_NOEXCLUDE }
+      else if (a == b"--no-ignore-global") { opts = opts | O_NOGLOBAL }
+      else if (a == b"--no-require-git") { opts = opts | O_NOREQGIT }
       else if (a == b"--no-filename") { forceName = 2u64 }
       else if (a == b"--with-filename") { forceName = 1u64 }
       else if (a == b"--count") { count = true }
       else if (a == b"--files-with-matches") { list = true }
+      else if (a == b"--files") { files = true }
       else if (a == b"--line-number") { lineNo = true }
       else if (a == b"--no-line-number") { lineNo = false }
-      else if (a == b"--ignore-case") { ci = true }
+      else if (a == b"--ignore-case") { caseMode = 1u64 }
+      else if (a == b"--case-sensitive") { caseMode = 0u64 }
+      else if (a == b"--smart-case") { caseMode = 2u64 }
+      else if (a == b"--invert-match") { invert = true }
+      else if (a == b"--line-regexp") { lineX = true }
+      else if (a == b"--quiet") { quiet = true }
+      else if (a == b"--files-without-match") { without = true }
+      else if (a == b"--no-messages") { noMessages = true }
+      else if (a == b"--only-matching") { only = true }
+      else if (a == b"--column") { column = true }
+      else if (a == b"--no-column") { column = false }
+      else if (a == b"--vimgrep") { vimgrep = true }
+      else if (a == b"--count-matches") { countM = true }
+      else if (a == b"--null" || a == b"-0") { nul = true }
+      else if (a == b"--heading") { heading = true }
+      else if (a == b"--search-zip") { zip = true }
+      else if (a == b"--no-search-zip") { zip = false }
+      else if (a == b"--replace") {
+        if (i >= args.len()) { usage(err); return 2u8 }
+        replText = args.bytes(i)
+        i = i + 1u64
+        replSet = true
+      }
+      else if (a.len >= 10u64 && copyBytes(a.sub(0u64, 10u64)) == b"--replace=") {
+        replText = copyBytes(a.sub(10u64, a.len - 10u64))
+        replSet = true
+      }
+      else if (a == b"--type-list") { typeList = true }
+      else if (a == b"--glob" || a == b"--type" || a == b"--type-not" || a == b"--max-depth" || a == b"--maxdepth" || a == b"--max-filesize") {
+        if (i >= args.len()) { usage(err); return 2u8 }
+        val v = args.bytes(i)
+        i = i + 1u64
+        if (a == b"--glob") {
+          globText.append(globLine(v))
+          if (globWhitelists(v)) { globWl = true }
+        } else if (a == b"--type" || a == b"--type-not") {
+          typeNames.push(v)
+          typeNeg.push(if (a == b"--type-not") { 1u8 } else { 0u8 })
+        } else if (a == b"--max-filesize") {
+          maxFs = parseSize(v)
+          if (maxFs == 0u64 && v != b"0") { usage(err); return 2u8 }
+        } else {
+          if (!allDigits(v)) { usage(err); return 2u8 }
+          maxDepth = parseNum(v) + 1u64
+        }
+      }
+      else if (a == b"--no-heading") { heading = false }
+      else if (a == b"--after-context" || a == b"--before-context" || a == b"--context") {
+        if (i >= args.len()) { usage(err); return 2u8 }
+        val v = args.bytes(i)
+        i = i + 1u64
+        if (!allDigits(v)) { usage(err); return 2u8 }
+        val n = parseNum(v)
+        if (a == b"--after-context") { after = n } else if (a == b"--before-context") { before = n } else {
+          after = n
+          before = n
+        }
+      }
+      else if (a == b"--max-count" || (a.len > 12u64 && copyBytes(a.sub(0u64, 12u64)) == b"--max-count=")) {
+        var v = Bytes()
+        if (a.len > 12u64) { v = copyBytes(a.sub(12u64, a.len - 12u64)) } else {
+          if (i >= args.len()) { usage(err); return 2u8 }
+          v = args.bytes(i)
+          i = i + 1u64
+        }
+        if (!allDigits(v)) { usage(err); return 2u8 }
+        maxSet = true
+        maxCount = parseNum(v)
+      }
       else if (a == b"--fixed-strings") { fixed = true }
       else if (a == b"--word-regexp") { word = true }
+      else if (a == b"--pcre2" || a == b"--engine=pcre2") { pcre = true }
+      else if (a == b"--no-pcre2" || a == b"--engine=default" || a == b"--engine=auto") { pcre = false }
+      else if (a == b"--sort" || a == b"--sort=path" || a == b"--sort=none") {
+        // ripgrep's spelling: `path` (clevergrep's order, the default) or `none` (the order
+        // in which files are read: faster, the same lines)
+        var v = Bytes()
+        if (a == b"--sort") {
+          if (i >= args.len()) { usage(err); return 2u8 }
+          v = args.bytes(i)
+          i = i + 1u64
+        } else {
+          v = Bytes.zeros(a.len - 7u64)
+          v.copyFrom(a.sub(7u64, a.len - 7u64))
+        }
+        if (v == b"none") { unsorted = true } else if (v == b"path") { unsorted = false } else {
+          usage(err)
+          return 2u8
+        }
+      }
       else if (a == b"--threads" || a == b"-j") {
         if (i >= args.len()) { usage(err); return 2u8 }
         val t = parseNum(args.bytes(i))
         i = i + 1u64
-        if (t > 0u64) { tasks = t }
+        if (t > 0u64) {
+          tasks = t
+          userTasks = true
+        }
       } else if (a == b"-e" || a == b"--regexp") {
         if (i >= args.len()) { usage(err); return 2u8 }
         pattern = args.bytes(i)
@@ -1029,9 +1500,83 @@ partial fun main(io: Io): U8 {
         while (k < a.len) decreases (a.len - k) {
           val c = a[k]
           k = k + 1u64
-          if (c == 105u8) { ci = true }
+          if (c == 105u8) { caseMode = 1u64 }
+          else if (c == 115u8) { caseMode = 0u64 }
+          else if (c == 83u8) { caseMode = 2u64 }
+          else if (c == 118u8) { invert = true }
+          else if (c == 120u8) { lineX = true }
+          else if (c == 113u8) { quiet = true }
+          else if (c == 111u8) { only = true }
+          else if (c == 122u8) { zip = true }
+          else if (c == 114u8) {
+            // -r REPLACEMENT (or -rREPLACEMENT)
+            if (k < a.len) { replText = copyBytes(a.sub(k, a.len - k)) } else {
+              if (i >= args.len()) { usage(err); return 2u8 }
+              replText = args.bytes(i)
+              i = i + 1u64
+            }
+            replSet = true
+            k = a.len
+          }
+          // -u: --no-ignore; -uu: and --hidden (-uuu: and binary files, not yet)
+          else if (c == 117u8) {
+            if ((opts & O_NOIGNORE) != 0u64) { opts = opts | O_HIDDEN }
+            opts = opts | O_NOIGNORE
+          }
+          else if (c == 46u8) { opts = opts | O_HIDDEN }
+          else if (c == 103u8 || c == 116u8 || c == 84u8 || c == 100u8) {
+            // -g GLOB, -t TYPE, -T TYPE, -d N
+            var v = Bytes()
+            if (k < a.len) { v = copyBytes(a.sub(k, a.len - k)) } else {
+              if (i >= args.len()) { usage(err); return 2u8 }
+              v = args.bytes(i)
+              i = i + 1u64
+            }
+            if (c == 103u8) {
+              globText.append(globLine(v))
+              if (globWhitelists(v)) { globWl = true }
+            } else if (c == 100u8) {
+              if (!allDigits(v)) { usage(err); return 2u8 }
+              maxDepth = parseNum(v) + 1u64
+            } else {
+              typeNames.push(v)
+              typeNeg.push(if (c == 84u8) { 1u8 } else { 0u8 })
+            }
+            k = a.len
+          }
+          else if (c == 65u8 || c == 66u8 || c == 67u8) {
+            // -A N, -B N, -C N (or -A2)
+            var v = Bytes()
+            if (k < a.len) { v = copyBytes(a.sub(k, a.len - k)) } else {
+              if (i >= args.len()) { usage(err); return 2u8 }
+              v = args.bytes(i)
+              i = i + 1u64
+            }
+            if (!allDigits(v)) { usage(err); return 2u8 }
+            val n = parseNum(v)
+            if (c == 65u8) { after = n } else if (c == 66u8) { before = n } else {
+              after = n
+              before = n
+            }
+            k = a.len
+          }
+          else if (c == 48u8) { nul = true }
+          else if (c == 109u8) {
+            // -m N or -mN
+            var v = Bytes()
+            if (k < a.len) { v = copyBytes(a.sub(k, a.len - k)) } else {
+              if (i >= args.len()) { usage(err); return 2u8 }
+              v = args.bytes(i)
+              i = i + 1u64
+            }
+            if (!allDigits(v)) { usage(err); return 2u8 }
+            maxSet = true
+            maxCount = parseNum(v)
+            k = a.len
+          }
           else if (c == 70u8) { fixed = true }
           else if (c == 119u8) { word = true }
+          else if (c == 80u8) { pcre = true }
           else if (c == 99u8) { count = true }
           else if (c == 108u8) { list = true }
           else if (c == 110u8) { lineNo = true }
@@ -1039,7 +1584,10 @@ partial fun main(io: Io): U8 {
           else if (c == 72u8) { forceName = 1u64 }
           else if (c == 106u8) {
             val t = parseNum(a.sub(k, a.len - k))
-            if (t > 0u64) { tasks = t }
+            if (t > 0u64) {
+              tasks = t
+              userTasks = true
+            }
             k = a.len
           } else {
             usage(err)
@@ -1050,63 +1598,89 @@ partial fun main(io: Io): U8 {
         usage(err)
         return 2u8
       }
-    } else if (!havePat) {
+    } else if (!havePat && !files) {
       pattern = a
       havePat = true
     } else {
       paths.push(a)
     }
   }
+  if (typeList) {
+    printTypeList(out)
+    return 0u8
+  }
+  for (t in 0u64 until typeNames.len) {
+    val nm = typeNames[t].share()
+    val gl = typeGlobs(nm)
+    if (gl.len == 0u64) {
+      err.write(b"rg: unrecognized file type: ")
+      err.println(nm)
+      return 2u8
+    }
+    val neg = typeNeg[t] == 1u8
+    if (!neg) { typeSel = true }
+    // each glob as a line: a whitelist (-t) or an ignore line (-T)
+    var g0 = 0u64
+    for (q in 0u64 until gl.len + 1u64) {
+      if (q == gl.len || gl[q] == 44u8) {
+        if (q > g0) {
+          if (!neg) { typeText.push(33u8) }
+          typeText.append(gl.sub(g0, q - g0))
+          typeText.push(10u8)
+        }
+        g0 = q + 1u64
+      }
+    }
+  }
+  if (files) {
+    // every positional was a path; -e PATTERN is ignored, as in ripgrep
+    pattern = Bytes()
+    havePat = true
+  }
   if (!havePat) {
     usage(err)
     return 2u8
   }
-  if (list) { mode = M_LIST } else if (count) { mode = M_COUNT } else if (lineNo) { mode = M_LINES_N }
+  if (countM) { count = true }
+  // --column and --vimgrep print line numbers
+  if (column || vimgrep) { lineNo = true }
+  if (files) { mode = M_FILES } else if (quiet) { mode = M_LIST } else if (without) { mode = M_WITHOUT } else if (list) { mode = M_LIST } else if (count) { mode = M_COUNT } else if (lineNo) { mode = M_LINES_N }
   // the regex: ripgrep's line semantics (see docs/DESIGN.md)
   if (if (fixed) { contains(pattern, b"\n") } else { newlineLiteral(pattern) }) {
-    err.println(b"clever-rg: the literal \"\\n\" is not allowed in a regex")
+    err.println(b"clevergrep: the literal \"\\n\" is not allowed in a regex")
     return 2u8
   }
+  // -S: insensitive when the pattern has no upper-case letter (an escaped one does not count)
+  ci = caseMode == 1u64 || (caseMode == 2u64 && !hasUpper(pattern, fixed))
+  // -m 0: nothing matches
+  if (maxSet && maxCount == 0u64 && !files) { return 1u8 }
   var re = if (fixed) { escapeFixed(pattern) } else { pattern.share() }
-  if (word) {
+  if (lineX) {
     var w = Bytes()
-    w.append(b"\\b{start-half}(?:")
+    w.append(b"^(?:")
     w.append(re)
-    w.append(b")\\b{end-half}")
+    w.append(b")$")
+    re = w
+  }
+  if (word) {
+    // ripgrep's -w: half word boundaries (with -P, PCRE2's spelling of the same)
+    var w = Bytes()
+    w.append(if (pcre) { b"(?<!\\w)(?:" } else { b"\\b{start-half}(?:" })
+    w.append(re)
+    w.append(if (pcre) { b")(?!\\w)" } else { b")\\b{end-half}" })
     re = w
   }
   if (!fixed && (contains(pattern, b"\\A") || contains(pattern, b"\\z") || hasFlagOff(pattern))) {
     opts = opts | O_PERLINE
   }
-  val flags = 32u32 | 2u32 | (if (ci) { 1u32 } else { 0u32 })
-  var cbuf = Bytes.zeros(clever_regex_compile_size())
-  val plen = clever_regex_compile(cbuf, re, flags)
-  if (clever_regex_is_error(plen)) {
-    val msg = "clever-rg: regex parse error (code ${clever_regex_error_code(plen)})"
-    err.println(msg.utf8)
-    return 2u8
-  }
-  var prog = Bytes.zeros(plen)
-  prog.copyFrom(cbuf.sub(0u64, plen))
-  // a required literal (not for -F, which is a literal, nor for patterns searched by line)
-  var lit = Bytes()
-  if (!fixed && (opts & O_PERLINE) == 0u64) {
-    val rl = requiredLiteral(pattern)
-    if (rl.len > 0u64) {
-      val llen = clever_regex_compile(cbuf, escapeFixed(rl), flags)
-      if (!clever_regex_is_error(llen)) {
-        lit = Bytes.zeros(llen)
-        lit.copyFrom(cbuf.sub(0u64, llen))
-        if (clever_regex_ws_size(lit) > WS_CHUNK - WS_LIT) { lit = Bytes() }
-      }
-    }
-  }
-  val wsl = clever_regex_ws_size(prog)
-  if (wsl > WS_LIT) {
-    err.println(b"clever-rg: the regex needs a workspace too large for a task")
-    return 2u8
-  }
+  val flags = 32u32 | 2u32 | (if (ci) { 1u32 } else { 0u32 }) | (if (pcre) { 128u32 } else { 0u32 })
+  val pureLit = isPureLitPat(pattern, fixed)
+  val pureLitDirect = !files && pureLit && !ci && !word && !lineX && !pcre && (opts & O_PERLINE) == 0u64
   if (tasks > 256u64) { tasks = 256u64 }
+  // Use -j to override the default traversal concurrency.
+  val ncpus = 16u64
+  val defW = if (ncpus == 0u64) { 1u64 } else if (ncpus > 32u64) { 32u64 } else { ncpus }
+  val workers = if (userTasks) { if (tasks > 32u64) { 32u64 } else { tasks } } else { defW }
   // where paths start: the file system root when CLEVER_ROOT is `/` (absolute paths, parent
   // ignore files), else the current directory
   val rootEnv = args.env(b"CLEVER_ROOT") ?: Bytes()
@@ -1114,7 +1688,7 @@ partial fun main(io: Io): U8 {
   var cwd = Bytes()
   if (atSlash) { cwd = args.env(b"PWD") ?: Bytes() }
   var globalIg = Bytes()
-  if (atSlash && (opts & O_NOIGNORE) == 0u64) {
+  if (atSlash && (opts & (O_NOIGNORE | O_NOVCS | O_NOGLOBAL)) == 0u64) {
     var gpath = Bytes()
     val xdg = args.env(b"XDG_CONFIG_HOME") ?: Bytes()
     val home = args.env(b"HOME") ?: Bytes()
@@ -1143,43 +1717,182 @@ partial fun main(io: Io): U8 {
       }
     }
   }
+  // no path and standard input not a terminal: search it, as ripgrep does (with no bytes
+  // there, as from /dev/null, which this runtime cannot tell from an empty pipe: the walk).
+  // The runtime's only terminal test is In.raw: on a terminal it resets the mode (TCSAFLUSH,
+  // dropping type-ahead) and stops a background job with SIGTTOU. A side-effect-free
+  // isatty(0) in the runtime would fix both.
+  var stdinData = Bytes()
+  var stdinRead = false
+  if (paths.len == 0u64 && !files && inp.raw(0u64) == fsFail) {
+    stdinData = readAllIn(inp)
+    stdinRead = true
+    if (stdinData.len > 0u64) { paths.push(b"-") }
+  }
   val noPath = paths.len == 0u64
   if (noPath) { paths.push(b".") }
-  var wsa = Bytes.zeros(WS_CHUNK * tasks)
-  var oba = Bytes.zeros(TASK_BYTES * tasks)
-  var ob = Bytes.zeros(OBUF_CAP + 8u64)
-  var cx = Ctx(prog, lit, Bytes.zeros(BATCH_CAP + 64u64), Bytes.zeros(MAX_FILES * FT_SIZE + 64u64), Buf<Bytes>(),
-    Bytes.zeros(IG_CAP), Bytes.zeros(ABS_CAP + 64u64), Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
-    Bytes.zeros(ABS_CAP + 64u64), Buf<Bytes>(), globalIg, Bytes.zeros(256u64), Bytes.zeros(MAX_FILES * 8u64 + 64u64), Buf<Bytes>())
-  setReg(cx, R_MODE, mode)
-  setReg(cx, R_TASKS, tasks)
   // file names: several paths or a directory, unless -H / --no-filename say
   var anyDir = false
+  var anyFile = false
+  var isDirFlags = Buf<U8>()
   for (k in 0u64 until paths.len) {
     val p = paths[k].share()
     val cs = pathComps(fullPath(p, cwd, atSlash))
     val fp = joinComps(cs, 0u64)
-    if (p.len > 0u64 && p[0] == 47u8 && !atSlash) { }
-    else if (cs.len == 0u64 || fs.isDir(fp) == 1u64) { anyDir = true }
+    if (p.len > 0u64 && p[0] == 47u8 && !atSlash) { isDirFlags.push(0u8) }
+    else if (p == b"-") { anyFile = true; isDirFlags.push(0u8) }
+    else if (cs.len == 0u64 || fs.isDir(fp) == 1u64) { anyDir = true; isDirFlags.push(1u8) }
+    else { anyFile = true; isDirFlags.push(0u8) }
   }
-  var withName = paths.len > 1u64 || anyDir
+  // Compile regexes inside compileOne so the large compile scratch buffer is freed immediately.
+  // Skip regex compilation entirely for --files and pure case-sensitive literals (when no
+  // span/replacement/batch-named-file path needs a compiled regex program).
+  val prefix = if (anyDir && !anyFile && !files && !fixed && !ci && !word && !lineX && !only &&
+      !vimgrep && !column && !replSet && !countM && !invert && !heading && before == 0u64 && after == 0u64) {
+    wordPrefix(pattern, pcre)
+  } else { Bytes() }
+  val directWord = prefix.len > 0u64
+  val needsProg = !files && !directWord && (!pureLitDirect || anyFile || only || vimgrep || column || replSet || countM)
+  var prog = Bytes()
+  var progAscii = Bytes()
+  var lit = Bytes()
+  var litPat = prefix
+  var wslProg = 0u64
+  var wslAscii = 0u64
+  var wslLit = 0u64
+  if (pureLitDirect) {
+    litPat = pattern.share()
+  }
+  if (needsProg) {
+    // a required inner literal (not for -F / pure literals, nor for patterns searched by line)
+    var rl = Bytes()
+    if (!fixed && !pureLitDirect && (opts & O_PERLINE) == 0u64) {
+      rl = requiredLiteral(pattern)
+    }
+    val wantLitProg = rl.len > 0u64 && (ci || anyFile)
+    val rlEsc = if (wantLitProg) { escapeFixed(rl) } else { Bytes() }
+    // Only compile an ASCII fast-path program when there is no inner literal prefilter
+    // (patterns with an inner literal like "Holmes" only verify matching lines).
+    val wantAscii = !pureLitDirect && rl.len == 0u64 && wantsAsciiProg(pattern, fixed, ci, pcre, word)
+    val (p0, plen, pa, l0) = compileAll(re, flags, wantAscii, rlEsc, wantLitProg)
+    if (clever_regex_is_error(plen)) {
+      val msg = "clevergrep: regex parse error (code ${clever_regex_error_code(plen)})"
+      err.println(msg.utf8)
+      return 2u8
+    }
+    prog = p0
+    val wsl = clever_regex_ws_size(prog)
+    if (wsl > WS_LIT) {
+      err.println(b"clevergrep: the regex needs a workspace too large for a task")
+      return 2u8
+    }
+    wslProg = if (wsl > 64u64) { wsl } else { 64u64 }
+    if (pa.len > 0u64) {
+      val wa = clever_regex_ws_size(pa)
+      if (wa <= WS_LIT) {
+        progAscii = pa
+        wslAscii = if (wa > 64u64) { wa } else { 64u64 }
+      }
+    }
+    if (rl.len > 0u64) {
+      if (!ci) { litPat = rl }
+      if (l0.len > 0u64) {
+        val lw = clever_regex_ws_size(l0)
+        if (lw <= WS_CHUNK - WS_LIT) {
+          lit = l0
+          wslLit = if (lw > 64u64) { lw } else { 64u64 }
+        }
+      }
+    }
+  }
+  // -g / -t rules are relative to the working directory
+  val globDepth = if (atSlash) { pathComps(fullPath(b".", cwd, atSlash)).len } else { 0u64 }
+  var anyStdin = false
+  for (k in 0u64 until paths.len) { if (paths[k] == b"-") { anyStdin = true } }
+  val linesMode = mode == M_LINES || mode == M_LINES_N
+  val ctxB = if (linesMode) { before } else { 0u64 }
+  val ctxA = if (linesMode) { after } else { 0u64 }
+  val perFile = anyStdin || replSet || zip || invert || maxSet || quiet || without || only || column || vimgrep || countM || nul || heading || ctxA + ctxB > 0u64
+  val needBatch = anyFile && !perFile && !files
+  var wsa = if (needBatch) { Bytes.zeros(WS_CHUNK * tasks) } else { Bytes() }
+  var oba = if (needBatch) { Bytes.zeros(TASK_BYTES * tasks) } else { Bytes() }
+  var ob = Bytes.zeros(OBUF_CAP + 8u64)
+  var cx = Ctx(prog, progAscii, lit, litPat,
+    if (needBatch) { Bytes.zeros(BATCH_CAP + 64u64) } else { Bytes() },
+    if (needBatch) { Bytes.zeros(MAX_FILES * FT_SIZE + 64u64) } else { Bytes() },
+    Buf<Bytes>(),
+    Bytes.zeros(if (anyDir) { 65536u64 } else { 1u64 }),
+    Bytes.zeros(ABS_CAP + 64u64),
+    Bytes.zeros(MAX_DEPTH * 8u64 + 64u64),
+    Bytes.zeros(ABS_CAP + 64u64),
+    Buf<Bytes>(), globalIg, Bytes.zeros(256u64),
+    if (needBatch) { Bytes.zeros(MAX_FILES * 8u64 + 64u64) } else { Bytes() },
+    Buf<Bytes>(), rulesOf(globText, globDepth), rulesOf(typeText, globDepth),
+    if (replSet) { replTemplate(replText, groupNames(pattern, fixed)) } else { Bytes() },
+    rulesOf(unanchoredLines(globText), 0u64))
+  setReg(cx, R_MODE, mode)
+  setReg(cx, R_TASKS, tasks)
+  // --vimgrep always names the file
+  var withName = paths.len > 1u64 || anyDir || vimgrep
   if (forceName == 1u64) { withName = true } else if (forceName == 2u64) { withName = false }
   if (withName) { opts = opts | O_NAME }
+  if (invert) { opts = opts | O_INVERT }
+  if (quiet) { opts = opts | O_QUIET }
+  if (only) { opts = opts | O_ONLY }
+  if (column) { opts = opts | O_COLUMN }
+  if (vimgrep) { opts = opts | O_VIMGREP }
+  if (countM) { opts = opts | O_COUNTM }
+  if (nul) { opts = opts | O_NULL }
+  if (heading) { opts = opts | O_HEADING }
+  if (replSet) { opts = opts | O_REPLACE }
+  if (zip) { opts = opts | O_ZIP }
+  setReg(cx, R_BEFORE, ctxB)
+  setReg(cx, R_AFTER, ctxA)
+  // each file's lines begin with the separator from the file before: the run's first is dropped
+  setReg(cx, R_SEPSKIP, if (!linesMode) { 0u64 } else if (heading && withName) { 1u64 } else if (ctxA + ctxB > 0u64) { 3u64 } else { 0u64 })
   setReg(cx, R_OPTS, opts)
+  setReg(cx, R_MAXCOUNT, if (maxSet) { maxCount } else { 0u64 })
+  setReg(cx, R_GFLAGS, (if (globWl) { 1u64 } else { 0u64 }) | (if (typeSel) { 2u64 } else { 0u64 }) |
+    (if (pureLitDirect) { 4u64 } else if (directWord) { if (pcre) { GF_UCP_SUFFIX } else { GF_WORD_SUFFIX } } else { 0u64 }))
+  setReg(cx, R_MAXDEPTH, maxDepth)
+  setReg(cx, R_MAXFS, maxFs)
+  val lpPair = rarePair(cx.litPat)
+  val lpO1 = lpPair >> 32
+  val lpO2 = lpPair & 0xFFFFFFFFu64
+  val lpB1 = if (cx.litPat.len > lpO1) { cx.litPat[lpO1] } else { 0u8 }
+  val lpB2 = if (cx.litPat.len > lpO2) { cx.litPat[lpO2] } else { 0u8 }
+  val ncfg = Cfg(cx.prog.share(), cx.progAscii.share(), cx.lit.share(), cx.litPat.share(), lpO1, lpO2, lpB1, lpB2, Bytes(), mode, opts, wslProg, wslAscii, wslLit, unsorted, if (maxSet) { maxCount } else { 0u64 }, ctxB, ctxA,
+    Bytes(), Bytes(), reg(cx, R_GFLAGS), 0u64, 0u64, cx.repl.share(), workers)
+  var nspan = Bytes.zeros(if (perFile) { 16u64 } else { 0u64 })
+  var nwsP = Bytes.zeros(if (perFile && wslProg > 0u64) { wslProg } else { 0u64 })
+  var nwsL = Bytes.zeros(if (perFile && wslLit > 0u64) { wslLit } else { 0u64 })
   for (k in 0u64 until paths.len) {
     val p = paths[k].share()
     // the path from the root of the view
     val full = fullPath(p, cwd, atSlash)
-    if (!atSlash && p.len > 0u64 && p[0] == 47u8) {
-      err.write(b"clever-rg: ")
+    if (p == b"-" && !files) {
+      // standard input (read once)
+      flushBatch(out, cx, wsa, oba, ob)
+      if (!stdinRead) {
+        stdinData = readAllIn(inp)
+        stdinRead = true
+      }
+      var sb = Bytes.zeros(stdinData.len + 1u64)
+      if (stdinData.len > 0u64) { sb.sub(0u64, stdinData.len).copyFrom(stdinData) }
+      var nb = Buf<U8>()
+      if (searchLoaded(ncfg, sb, stdinData.len, b"<stdin>", nspan, nwsP, nwsL, nb)) { setReg(cx, R_MATCHED, 1u64) }
+      if (nb.len > 0u64) { emitRun(out, ob, cx, nb) }
+    } else if (!atSlash && p.len > 0u64 && p[0] == 47u8) {
+      err.write(b"clevergrep: ")
       err.write(p)
       err.println(b": absolute paths need CLEVER_ROOT=/")
       setReg(cx, R_ERR, 1u64)
     } else {
       val cs = pathComps(full)
       val fp = joinComps(cs, 0u64)
-      val isDirArg = cs.len == 0u64 || fs.isDir(fp) == 1u64
+      val isDirArg = isDirFlags[k] != 0u8
       if (isDirArg) {
+        flushBatch(out, cx, wsa, oba, ob)
         // the display prefix: as given, then `/` (nothing for the implicit `.`)
         var dp = Bytes()
         if (!noPath) {
@@ -1193,12 +1906,59 @@ partial fun main(io: Io): U8 {
         cx.tgt.clear()
         for (c in 0u64 until cs.len) { cx.tgt.push(cs[c].share()) }
         setReg(cx, R_NTARGET, cx.tgt.len)
-        val r = descend64(fs, out, cx, wsa, oba, ob, 0u64, false)
+        // the walk on its own view (split: this one stays for the paths after it)
+        val (fa, fb) = fs.split()
+        fs = fa
+        // a root outside the working directory (-g)
+        var inside = true
+        if (atSlash) {
+          val cwdCs = pathComps(cwd)
+          if (cs.len < cwdCs.len) { inside = false } else {
+            for (q in 0u64 until cwdCs.len) { if (cs[q] != cwdCs[q]) { inside = false } }
+          }
+        } else if (p.len >= 2u64 && p[0] == 46u8 && p[1] == 46u8) { inside = false }
+        setReg(cx, R_OUTSIDE, if (inside) { 0u64 } else { 1u64 })
+        walkRoot(fb, out, cx, ob, cx.tgt.len, workers, unsorted, wslProg, wslAscii, wslLit)
       } else {
         val sz = fs.fileSizeCode(fp)
-        if (sz >= fsFail - 1u64) {
+        if (perFile && !files && sz < fsFail - 1u64) {
+          flushBatch(out, cx, wsa, oba, ob)
+          var nb = Buf<U8>()
+          val zk = if (zip) { zipKind(p) } else { Z_NONE }
+          if (zk != Z_NONE) {
+            // -z: decoded whole, then searched as a named file's text
+            var src = Bytes.zeros(sz)
+            val h = fs.open(fp, 0u64)
+            var got = 0u64
+            if (h != 0u64) {
+              while (got < sz) decreases (sz - got) {
+                val r = fs.read(h, src.sub(got, sz - got))
+                if (r == 0u64 || r == fsFail) { break }
+                got = got + r
+              }
+              fs.close(h)
+            }
+            val (dec, n, msg) = unzip(zk, src.sub(0u64, got))
+            if (msg.len > 0u64 || h == 0u64) {
+              err.write(b"clevergrep: ")
+              err.write(p)
+              err.println(if (h == 0u64) { b": cannot be opened" } else { msg })
+              setReg(cx, R_ERR, 1u64)
+            } else {
+              var d = dec
+              if (searchLoaded(ncfg, d, n, p, nspan, nwsP, nwsL, nb)) { setReg(cx, R_MATCHED, 1u64) }
+            }
+          } else if (searchNamed(fs, ncfg, fp, sz, p, nspan, nwsP, nwsL, nb)) { setReg(cx, R_MATCHED, 1u64) }
+          if (nb.len > 0u64) { emitRun(out, ob, cx, nb) }
+        } else if (files && sz < fsFail - 1u64) {
+          // a named file is listed as given
+          flushBatch(out, cx, wsa, oba, ob)
+          emit(out, ob, p)
+          emitByte(out, ob, if (nul) { 0u8 } else { 10u8 })
+          setReg(cx, R_MATCHED, 1u64)
+        } else if (sz >= fsFail - 1u64) {
           val why = pathProblem(fs, fp, true)
-          err.write(b"clever-rg: ")
+          err.write(b"clevergrep: ")
           err.write(p)
           err.println(why)
           setReg(cx, R_ERR, 1u64)
@@ -1211,12 +1971,19 @@ partial fun main(io: Io): U8 {
   flushBatch(out, cx, wsa, oba, ob)
   flushOut(out, ob)
   if (reg(cx, R_DEEP) > 0u64) {
-    err.println(b"clever-rg: directories nested deeper than 64 levels below a search root were skipped")
+    err.println(b"clevergrep: directories nested deeper than 64 levels below a search root were skipped")
   }
-  for (k in 0u64 until cx.errs.len) {
+  for (k in 0u64 until (if (noMessages) { 0u64 } else { cx.errs.len })) {
     val msg = cx.errs[k].share()
-    err.write(b"clever-rg: ")
+    err.write(b"clevergrep: ")
     err.println(msg)
+  }
+  // the implicit `.` and every file filtered out: ripgrep warns and exits 2
+  if (noPath && mode != M_FILES && reg(cx, R_SEARCHED) == 0u64 && reg(cx, R_ERR) == 0u64) {
+    if (!noMessages) {
+      err.println(b"clevergrep: No files were searched, which means ripgrep probably applied a filter you didn't expect.\nRunning with --debug will show why files are being skipped.")
+    }
+    return 2u8
   }
   // an error gives 2 even after a match, as in ripgrep
   if (reg(cx, R_ERR) != 0u64) { 2u8 } else if (reg(cx, R_MATCHED) != 0u64) { 0u8 } else { 1u8 }

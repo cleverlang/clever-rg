@@ -1,0 +1,507 @@
+package clevergrep
+
+// Lines: where they start and end, and how many newlines a range holds. A line is the bytes
+// up to and including a `\n` (the last one may lack it). Built on two word-level steps whose
+// laws are proven by the kernel (end of file): the exact newline mask of a 64-bit word and a
+// population count; the loops around them are tested (tests/diff.py).
+
+const NL: U64 = 10u64
+const ONES8: U64 = 0x0101010101010101u64
+const LOW7: U64 = 0x7F7F7F7F7F7F7F7Fu64
+const NLS8: U64 = 0x0A0A0A0A0A0A0A0Au64
+
+// Bit 7 of each byte of `x` that is zero, nothing else (no borrow between bytes: the add of
+// 0x7F to the low seven bits never carries out of a byte).
+fun zeroMask(x: U64): U64 = ~((((x & LOW7) +% LOW7) | x) | LOW7)
+
+// Bit 7 of each byte of `w` that is a newline.
+fun nlMask(w: U64): U64 = zeroMask(w ^ NLS8)
+
+// The newlines of a word: the mask's bits moved to bit 0 of their bytes, summed into the top
+// byte (at most 8, so no byte overflows).
+fun nlCountWord(w: U64): U64 = (((nlMask(w) >> 7) *% ONES8) >> 56)
+
+// The set bits of a word (SWAR population count).
+fun popcnt64(x0: U64): U64 {
+  val x1 = x0 -% ((x0 >> 1) & 0x5555555555555555u64)
+  val x2 = (x1 & 0x3333333333333333u64) +% ((x1 >> 2) & 0x3333333333333333u64)
+  val x3 = (x2 +% (x2 >> 4)) & 0x0F0F0F0F0F0F0F0Fu64
+  (x3 *% ONES8) >> 56
+}
+
+// The lowest set bit of `m` alone (0 for 0).
+fun lowBit(m: U64): U64 = m & (0u64 -% m)
+
+// Every bit at or below the highest set bit of `m`.
+fun smear(m: U64): U64 {
+  val a = m | (m >> 1)
+  val b = a | (a >> 2)
+  val c = b | (b >> 4)
+  val d = c | (c >> 8)
+  val e = d | (d >> 16)
+  e | (e >> 32)
+}
+
+// The highest set bit of `m` alone (0 for 0).
+fun highBit(m: U64): U64 = smear(m) ^ (smear(m) >> 1)
+
+// The byte index (0..7) of the first byte of `w` whose mask bit is in `m`, 8 when `m` is 0:
+// the bits below the lowest one, counted, over 8.
+fun firstIndexOf(m: U64): U64 = if (m == 0u64) { 8u64 } else { popcnt64(lowBit(m) -% 1u64) >> 3 }
+
+// ... of the last such byte.
+fun lastIndexOf(m: U64): U64 = if (m == 0u64) { 8u64 } else { popcnt64(highBit(m) -% 1u64) >> 3 }
+
+fun firstNlIndex(w: U64): U64 = firstIndexOf(nlMask(w))
+fun lastNlIndex(w: U64): U64 = lastIndexOf(nlMask(w))
+fun firstNulIndex(w: U64): U64 = firstIndexOf(zeroMask(w))
+
+
+// A little-endian word at `at`, 0 past the end (a guarded read: no trap).
+inline fun rd64(b: &Bytes, at: U64): U64 =
+  if (at <= b.len && b.len - at >= 8u64) { b.loadLe64(at) } else { 0u64 }
+
+// The first position in [from, to) holding byte `c`, or `to` (16 bytes a step).
+@noabort(strict)
+fun findByteIn(hay: &Bytes, from: U64, to: U64, c: U8): U64 {
+  if (from >= to || to > hay.len) { return to }
+  val v = Vec<U8, 16>.splat(c)
+  var i = from
+  while (i <= to && to - i >= 64u64) decreases (to - i) {
+    val m0 = Vec<U8, 16>.loadLe(hay, i).eq(v)
+    val m1 = Vec<U8, 16>.loadLe(hay, i + 16u64).eq(v)
+    val m2 = Vec<U8, 16>.loadLe(hay, i + 32u64).eq(v)
+    val m3 = Vec<U8, 16>.loadLe(hay, i + 48u64).eq(v)
+    if (maxLane((m0 | m1) | (m2 | m3)) != 0u8) {
+      val m = laneMask(m0) | (laneMask(m1) << 16) | (laneMask(m2) << 32) | (laneMask(m3) << 48)
+      return i +% ctz(m).toU64()
+    }
+    i = i + 64u64
+  }
+  // the rest a word at a time for the two bytes the searcher looks for (newline, NUL), with
+  // the word steps proven below; any other byte one at a time
+  if (c == 10u8 || c == 0u8) {
+    while (i <= to && to - i >= 8u64) decreases (to - i) {
+      val w = rd64(hay, i)
+      val k = if (c == 10u8) { firstNlIndex(w) } else { firstNulIndex(w) }
+      if (k < 8u64) { return i +% k }
+      i = i + 8u64
+    }
+  }
+  while (i < to && i < hay.len) decreases (to - i) {
+    if (hay[i] == c) { return i }
+    i = i + 1u64
+  }
+  to
+}
+
+// The last position in [from, to) holding byte `c`, or `to` when there is none.
+@noabort(strict)
+fun findLastByteIn(hay: &Bytes, from: U64, to: U64, c: U8): U64 {
+  if (from >= to || to > hay.len) { return to }
+  val v = Vec<U8, 16>.splat(c)
+  var e = to
+  while (e >= from && e - from >= 16u64) decreases (e) {
+    val m = laneMask(Vec<U8, 16>.loadLe(hay, e - 16u64).eq(v))
+    if (m != 0u64) { return (e - 16u64) +% (63u64 -% clz(m).toU64()) }
+    e = e - 16u64
+  }
+  if (c == 10u8) {
+    while (e >= from && e - from >= 8u64) decreases (e) {
+      val k = lastNlIndex(rd64(hay, e - 8u64))
+      if (k < 8u64) { return (e - 8u64) +% k }
+      e = e - 8u64
+    }
+  }
+  while (e > from) decreases (e) {
+    e = e - 1u64
+    if (e < hay.len && hay[e] == c) { return e }
+  }
+  to
+}
+
+// The first `\n` in hay[from, to), or `to`.
+@noabort(strict)
+fun nextNl(hay: &Bytes, from: U64, to: U64): U64 {
+  if (from >= to || to > hay.len) { return to }
+  findByteIn(hay, from, to, 10u8)
+}
+
+// The start of the line holding position p, at least lo: just after the last `\n` before p.
+@noabort(strict)
+fun lineStartOf(hay: &Bytes, lo: U64, p: U64): U64 {
+  if (p <= lo || p > hay.len) { return if (p < lo) { lo } else { p } }
+  val q = findLastByteIn(hay, lo, p, 10u8)
+  if (q >= p) { lo } else { q +% 1u64 }
+}
+
+// The end of the line holding p (the index of its `\n`, or `to`), at most `to`.
+@noabort(strict)
+fun lineEndOf(hay: &Bytes, p: U64, to: U64): U64 = nextNl(hay, p, to)
+
+// The first line start at or after p in hay[lo, to): p itself when hay[p - 1] is a newline.
+@noabort(strict)
+fun lineStartAtOrAfter(hay: &Bytes, lo: U64, p: U64, to: U64): U64 {
+  if (p <= lo) { return lo }
+  if (p >= to || to > hay.len) { return to }
+  if (hay[p - 1u64] == 10u8) { return p }
+  val e = nextNl(hay, p, to)
+  if (e >= to) { to } else { e +% 1u64 }
+}
+
+// The newlines in hay[from, to): a word at a time (64 bytes per step: eight words, each
+// counted by its exact mask), then bytes.
+@noabort(strict)
+fun countNl(hay: &Bytes, from: U64, to: U64): U64 {
+  if (from >= to || to > hay.len) { return 0u64 }
+  var c = 0u64
+  var i = from
+  while (i <= to && to - i >= 64u64) decreases (to - i) {
+    val m = (nlMask(rd64(hay, i)) >> 7) | (nlMask(rd64(hay, i +% 8u64)) >> 6) |
+      (nlMask(rd64(hay, i +% 16u64)) >> 5) | (nlMask(rd64(hay, i +% 24u64)) >> 4) |
+      (nlMask(rd64(hay, i +% 32u64)) >> 3) | (nlMask(rd64(hay, i +% 40u64)) >> 2) |
+      (nlMask(rd64(hay, i +% 48u64)) >> 1) | nlMask(rd64(hay, i +% 56u64))
+    c = c +% popcnt64(m)
+    i = i + 64u64
+  }
+  while (i <= to && to - i >= 8u64) decreases (to - i) {
+    c = c +% nlCountWord(rd64(hay, i))
+    i = i + 8u64
+  }
+  while (i < to && i < hay.len) decreases (to - i) {
+    if (hay[i] == 10u8) { c = c +% 1u64 }
+    i = i + 1u64
+  }
+  c
+}
+
+// Byte rarity rank (0 rarest .. 255 most common, English/source code frequencies).
+@noabort(strict)
+fun byteRarity(b: U8): U64 {
+  val c = b.toU64()
+  if (c == 32u64) { 255u64 }
+  else if (c == 101u64 || c == 116u64 || c == 10u64) { 245u64 }
+  else if (c == 97u64 || c == 105u64 || c == 110u64 || c == 111u64 || c == 115u64 || c == 114u64) { 230u64 }
+  else if (c == 104u64 || c == 108u64 || c == 100u64 || c == 99u64 || c == 117u64 || c == 95u64) { 200u64 }
+  else if (c == 109u64 || c == 112u64 || c == 102u64 || c == 103u64 || c == 40u64 || c == 41u64 || c == 46u64 || c == 44u64) { 170u64 }
+  else if (c >= 97u64 && c <= 122u64) { 140u64 }
+  else if (c >= 48u64 && c <= 57u64) { 120u64 }
+  else if (c >= 65u64 && c <= 90u64) { 100u64 }
+  else { 60u64 }
+}
+
+// Pick the two rarest distinct offsets in `pat` (packed as (off1 << 32) | off2; 0 when len <= 1).
+@noabort(strict)
+fun rarePair(pat: &Bytes): U64 {
+  val n = pat.len
+  if (n <= 1u64) { return 0u64 }
+  var r1 = 0u64
+  var b1 = pat[0]
+  var best1 = byteRarity(b1)
+  var i = 1u64
+  while (i < n) decreases (n - i) {
+    val bi = pat[i]
+    val rk = byteRarity(bi)
+    if (rk < best1) {
+      best1 = rk
+      r1 = i
+      b1 = bi
+    }
+    i = i + 1u64
+  }
+  var r2 = if (r1 == 0u64) { 1u64 } else { 0u64 }
+  var best2 = 1000u64
+  var diff2 = false
+  var j = 0u64
+  while (j < n) decreases (n - j) {
+    if (j != r1) {
+      val bj = pat[j]
+      val rk = byteRarity(bj)
+      val d = bj != b1
+      if ((d && !diff2) || (d == diff2 && rk < best2)) {
+        diff2 = d
+        best2 = rk
+        r2 = j
+      }
+    }
+    j = j + 1u64
+  }
+  (r1 << 32) | r2
+}
+
+@noabort(strict)
+inline fun eqLitAt(hay: &Bytes, pos: U64, pat: &Bytes): Bool {
+  val n = pat.len
+  if (pos > hay.len || hay.len - pos < n) { return false }
+  var k = 0u64
+  while (k < n) decreases (n - k) {
+    val idx = pos +% k
+    if (idx >= hay.len || hay[idx] != pat[k]) { return false }
+    k = k + 1u64
+  }
+  true
+}
+
+@noabort(strict)
+inline fun findLitSlices(s1: &Bytes, s2: &Bytes, hay: &Bytes, from: U64, lim: U64, pat: &Bytes, b1: U8, b2: U8): U64 {
+  val v1 = Vec<U8, 16>.splat(b1)
+  val v2 = Vec<U8, 16>.splat(b2)
+  var i = from
+  while (i <= lim && lim - i >= 64u64 && i <= s1.len && s1.len - i >= 64u64 && i <= s2.len && s2.len - i >= 64u64) decreases (lim - i) {
+    val m0 = Vec<U8, 16>.loadLe(s1, i).eq(v1) & Vec<U8, 16>.loadLe(s2, i).eq(v2)
+    val m1 = Vec<U8, 16>.loadLe(s1, i + 16u64).eq(v1) & Vec<U8, 16>.loadLe(s2, i + 16u64).eq(v2)
+    val m2 = Vec<U8, 16>.loadLe(s1, i + 32u64).eq(v1) & Vec<U8, 16>.loadLe(s2, i + 32u64).eq(v2)
+    val m3 = Vec<U8, 16>.loadLe(s1, i + 48u64).eq(v1) & Vec<U8, 16>.loadLe(s2, i + 48u64).eq(v2)
+    if (maxLane((m0 | m1) | (m2 | m3)) != 0u8) {
+      var mask = laneMask(m0) | (laneMask(m1) << 16) | (laneMask(m2) << 32) | (laneMask(m3) << 48)
+      var f = 64u64
+      while (mask != 0u64 && f > 0u64) decreases (f) {
+        f = f - 1u64
+        val pos = i +% ctz(mask).toU64()
+        if (eqLitAt(hay, pos, pat)) { return pos }
+        mask = mask & (mask -% 1u64)
+      }
+    }
+    i = i + 64u64
+  }
+  while (i <= lim && lim - i >= 16u64 && i <= s1.len && s1.len - i >= 16u64 && i <= s2.len && s2.len - i >= 16u64) decreases (lim - i) {
+    val m0 = Vec<U8, 16>.loadLe(s1, i).eq(v1) & Vec<U8, 16>.loadLe(s2, i).eq(v2)
+    if (maxLane(m0) != 0u8) {
+      var mask = laneMask(m0)
+      var f = 16u64
+      while (mask != 0u64 && f > 0u64) decreases (f) {
+        f = f - 1u64
+        val pos = i +% ctz(mask).toU64()
+        if (eqLitAt(hay, pos, pat)) { return pos }
+        mask = mask & (mask -% 1u64)
+      }
+    }
+    i = i + 16u64
+  }
+  while (i < lim && i < s1.len && i < s2.len) decreases (lim - i) {
+    if (s1[i] == b1 && s2[i] == b2 && eqLitAt(hay, i, pat)) { return i }
+    i = i + 1u64
+  }
+  lim
+}
+
+// First occurrence of literal `pat` in hay[from, to), or `to`.
+// 64 bytes/step NEON rare-pair scan (`off1`, `b1`, `off2`, `b2`), then 16 bytes/step, then scalar.
+@noabort(strict)
+fun findLit(hay: &Bytes, from: U64, to: U64, pat: &Bytes, off1: U64, b1: U8, off2: U64, b2: U8): U64 {
+  val plen = pat.len
+  if (from >= to || to > hay.len) { return to }
+  if (plen == 0u64) { return from }
+  if (plen == 1u64) { return findByteIn(hay, from, to, pat[0]) }
+  if (to - from < plen) { return to }
+  val o1 = if (off1 < plen) { off1 } else { 0u64 }
+  val o2 = if (off2 < plen) { off2 } else { plen - 1u64 }
+  val lim = to - plen + 1u64
+  val r = findLitSlices(hay.sub(o1, to - o1), hay.sub(o2, to - o2), hay, from, lim, pat, b1, b2)
+  if (r < lim) { r } else { to }
+}
+
+const HIGH_BIT: U64 = 0x8000000000000000u64
+
+// Single 64-byte NEON pass over hay[from, to):
+//   - if a NUL byte exists, returns its index (< to)
+//   - if no NUL and pure ASCII (all bytes < 0x80), returns `to`
+//   - if no NUL and any byte >= 0x80, returns `to | HIGH_BIT`
+@noabort(strict)
+fun scanNulAndHigh(hay: &Bytes, from: U64, to: U64): U64 {
+  if (from >= to || to > hay.len) { return to }
+  val zv = Vec<U8, 16>.splat(0u8)
+  var hiAcc = Vec<U8, 16>.splat(0u8)
+  var i = from
+  while (i <= to && to - i >= 64u64) decreases (to - i) {
+    val d0 = Vec<U8, 16>.loadLe(hay, i)
+    val d1 = Vec<U8, 16>.loadLe(hay, i + 16u64)
+    val d2 = Vec<U8, 16>.loadLe(hay, i + 32u64)
+    val d3 = Vec<U8, 16>.loadLe(hay, i + 48u64)
+    hiAcc = hiAcc | ((d0 | d1) | (d2 | d3))
+    val zmin = min(min(d0, d1), min(d2, d3))
+    if (minLane(zmin) == 0u8) {
+      val m = laneMask(d0.eq(zv)) | (laneMask(d1.eq(zv)) << 16) | (laneMask(d2.eq(zv)) << 32) | (laneMask(d3.eq(zv)) << 48)
+      return i +% ctz(m).toU64()
+    }
+    i = i + 64u64
+  }
+  var hiByte = maxLane(hiAcc)
+  while (i < to && i < hay.len) decreases (to - i) {
+    val b = hay[i]
+    if (b == 0u8) { return i }
+    hiByte = hiByte | b
+    i = i + 1u64
+  }
+  if ((hiByte & 0x80u8) != 0u8) { to | HIGH_BIT } else { to }
+}
+
+@noabort(strict)
+inline fun findLitOrNulSlices(s1: &Bytes, s2: &Bytes, hay: &Bytes, from: U64, lim: U64, to: U64, o1: U64, pat: &Bytes, b1: U8, b2: U8): U64 {
+  val zv = Vec<U8, 16>.splat(0u8)
+  val v1 = Vec<U8, 16>.splat(b1)
+  val v2 = Vec<U8, 16>.splat(b2)
+  var i = from
+  while (i <= lim && lim - i >= 128u64 && i <= s1.len && s1.len - i >= 128u64 && i <= s2.len && s2.len - i >= 128u64) decreases (lim - i) {
+    val d10 = Vec<U8, 16>.loadLe(s1, i)
+    val d11 = Vec<U8, 16>.loadLe(s1, i + 16u64)
+    val d12 = Vec<U8, 16>.loadLe(s1, i + 32u64)
+    val d13 = Vec<U8, 16>.loadLe(s1, i + 48u64)
+    val z = min(min(d10, d11), min(d12, d13)).eq(zv)
+    val c1 = (d10.eq(v1) | d11.eq(v1)) | (d12.eq(v1) | d13.eq(v1))
+    val d20 = Vec<U8, 16>.loadLe(s1, i + 64u64)
+    val d21 = Vec<U8, 16>.loadLe(s1, i + 80u64)
+    val d22 = Vec<U8, 16>.loadLe(s1, i + 96u64)
+    val d23 = Vec<U8, 16>.loadLe(s1, i + 112u64)
+    val z2 = min(min(d20, d21), min(d22, d23)).eq(zv)
+    val c2 = (d20.eq(v1) | d21.eq(v1)) | (d22.eq(v1) | d23.eq(v1))
+    if (maxLane((z | z2) | (c1 | c2)) != 0u8) { break }
+    i = i + 128u64
+  }
+  while (i <= lim && lim - i >= 64u64 && i <= s1.len && s1.len - i >= 64u64 && i <= s2.len && s2.len - i >= 64u64) decreases (lim - i) {
+    val d10 = Vec<U8, 16>.loadLe(s1, i)
+    val d11 = Vec<U8, 16>.loadLe(s1, i + 16u64)
+    val d12 = Vec<U8, 16>.loadLe(s1, i + 32u64)
+    val d13 = Vec<U8, 16>.loadLe(s1, i + 48u64)
+    val z = min(min(d10, d11), min(d12, d13)).eq(zv)
+    val m0 = d10.eq(v1) & Vec<U8, 16>.loadLe(s2, i).eq(v2)
+    val m1 = d11.eq(v1) & Vec<U8, 16>.loadLe(s2, i + 16u64).eq(v2)
+    val m2 = d12.eq(v1) & Vec<U8, 16>.loadLe(s2, i + 32u64).eq(v2)
+    val m3 = d13.eq(v1) & Vec<U8, 16>.loadLe(s2, i + 48u64).eq(v2)
+    if (maxLane(z | ((m0 | m1) | (m2 | m3))) != 0u8) {
+      if (maxLane(z) != 0u8) { return to | HIGH_BIT }
+      var mask = laneMask(m0) | (laneMask(m1) << 16) | (laneMask(m2) << 32) | (laneMask(m3) << 48)
+      var f = 64u64
+      while (mask != 0u64 && f > 0u64) decreases (f) {
+        f = f - 1u64
+        val pos = i +% ctz(mask).toU64()
+        if (eqLitAt(hay, pos, pat)) { return pos }
+        mask = mask & (mask -% 1u64)
+      }
+    }
+    i = i + 64u64
+  }
+  val tailStart = i +% o1
+  if (tailStart < to && findByteIn(hay, tailStart, to, 0u8) < to) { return to | HIGH_BIT }
+  while (i < lim && i < s1.len && i < s2.len) decreases (lim - i) {
+    if (s1[i] == b1 && s2[i] == b2 && eqLitAt(hay, i, pat)) { return i }
+    i = i + 1u64
+  }
+  to
+}
+
+// Fused 64-byte NEON single-pass literal + NUL check over hay[from, to):
+//   - if a NUL is seen in hay[from, to) before any match, returns `to | HIGH_BIT`
+//   - if `pat` is found at `pos` (with no NUL in [from, pos + o2 + 1)), returns `pos`
+//   - if neither is found, returns `to`
+@noabort(strict)
+fun findLitOrNul(hay: &Bytes, from: U64, to: U64, pat: &Bytes, off1: U64, b1: U8, off2: U64, b2: U8): U64 {
+  val plen = pat.len
+  if (from >= to || to > hay.len) { return to }
+  if (plen == 0u64) { return from }
+  if (plen == 1u64) {
+    if (findByteIn(hay, from, to, 0u8) < to) { return to | HIGH_BIT }
+    return findByteIn(hay, from, to, pat[0])
+  }
+  if (to - from < plen) {
+    if (findByteIn(hay, from, to, 0u8) < to) { return to | HIGH_BIT }
+    return to
+  }
+  val o1 = if (off1 < plen) { off1 } else { 0u64 }
+  val o2 = if (off2 < plen) { off2 } else { plen - 1u64 }
+  val lim = to - plen + 1u64
+  // Check any bytes in [from, from + o1) for NUL first
+  var k0 = from
+  val preEnd = from +% o1
+  while (k0 < preEnd && k0 < to && k0 < hay.len) decreases (to - k0) {
+    if (hay[k0] == 0u8) { return to | HIGH_BIT }
+    k0 = k0 + 1u64
+  }
+  if (o1 > to || o2 > to) { return to }
+  if (lim > to - o1 || lim > to - o2) { return to }
+  findLitOrNulSlices(hay.sub(o1, lim), hay.sub(o2, lim), hay, from, lim, to, o1, pat, b1, b2)
+}
+
+// ---------------------------------------------------------------- laws
+
+// The newline mask is exact: bit 8k+7 is set exactly when byte k is a newline, and no other
+// bit is set.
+law nl_mask_exact(w: U64):
+  (nlMask(w) & ~0x8080808080808080u64) == 0u64 &&
+  (((nlMask(w) >> 7) & 1u64) == (if ((w & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 15) & 1u64) == (if (((w >> 8) & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 23) & 1u64) == (if (((w >> 16) & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 31) & 1u64) == (if (((w >> 24) & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 39) & 1u64) == (if (((w >> 32) & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 47) & 1u64) == (if (((w >> 40) & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 55) & 1u64) == (if (((w >> 48) & 255u64) == 10u64) { 1u64 } else { 0u64 })) &&
+  (((nlMask(w) >> 63) & 1u64) == (if (((w >> 56) & 255u64) == 10u64) { 1u64 } else { 0u64 }))
+  proof by bv
+
+// Line counting: the count of a word is the number of its bytes that are newlines.
+law nl_count_word(w: U64):
+  nlCountWord(w) ==
+    (if ((w & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 8) & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 16) & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 24) & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 32) & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 40) & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 48) & 255u64) == 10u64) { 1u64 } else { 0u64 }) +
+    (if (((w >> 56) & 255u64) == 10u64) { 1u64 } else { 0u64 })
+  proof by bv
+
+// The eight newline masks of a 64-byte block, shifted into distinct bit positions, do not
+// overlap: their union's population count is the sum of the eight words' counts.
+law nl_block_disjoint(a: U64, b: U64):
+  ((nlMask(a) >> 7) & (nlMask(b) >> 6)) == 0u64
+  proof by bv
+
+// The population count is the number of set bits (checked against a sum of 16 nibble
+// counts: each nibble's bits added one by one).
+law popcnt_nibbles(x: U64):
+  popcnt64(x) ==
+    ((x & 1u64) + ((x >> 1) & 1u64) + ((x >> 2) & 1u64) + ((x >> 3) & 1u64) +
+     ((x >> 4) & 1u64) + ((x >> 5) & 1u64) + ((x >> 6) & 1u64) + ((x >> 7) & 1u64) +
+     ((x >> 8) & 1u64) + ((x >> 9) & 1u64) + ((x >> 10) & 1u64) + ((x >> 11) & 1u64) +
+     ((x >> 12) & 1u64) + ((x >> 13) & 1u64) + ((x >> 14) & 1u64) + ((x >> 15) & 1u64) +
+     ((x >> 16) & 1u64) + ((x >> 17) & 1u64) + ((x >> 18) & 1u64) + ((x >> 19) & 1u64) +
+     ((x >> 20) & 1u64) + ((x >> 21) & 1u64) + ((x >> 22) & 1u64) + ((x >> 23) & 1u64) +
+     ((x >> 24) & 1u64) + ((x >> 25) & 1u64) + ((x >> 26) & 1u64) + ((x >> 27) & 1u64) +
+     ((x >> 28) & 1u64) + ((x >> 29) & 1u64) + ((x >> 30) & 1u64) + ((x >> 31) & 1u64) +
+     ((x >> 32) & 1u64) + ((x >> 33) & 1u64) + ((x >> 34) & 1u64) + ((x >> 35) & 1u64) +
+     ((x >> 36) & 1u64) + ((x >> 37) & 1u64) + ((x >> 38) & 1u64) + ((x >> 39) & 1u64) +
+     ((x >> 40) & 1u64) + ((x >> 41) & 1u64) + ((x >> 42) & 1u64) + ((x >> 43) & 1u64) +
+     ((x >> 44) & 1u64) + ((x >> 45) & 1u64) + ((x >> 46) & 1u64) + ((x >> 47) & 1u64) +
+     ((x >> 48) & 1u64) + ((x >> 49) & 1u64) + ((x >> 50) & 1u64) + ((x >> 51) & 1u64) +
+     ((x >> 52) & 1u64) + ((x >> 53) & 1u64) + ((x >> 54) & 1u64) + ((x >> 55) & 1u64) +
+     ((x >> 56) & 1u64) + ((x >> 57) & 1u64) + ((x >> 58) & 1u64) + ((x >> 59) & 1u64) +
+     ((x >> 60) & 1u64) + ((x >> 61) & 1u64) + ((x >> 62) & 1u64) + ((x >> 63) & 1u64))
+  proof by bv
+
+// Newline-boundary slicing: the first newline index of a word holds a newline and no
+// earlier byte does.
+law first_nl_index(w: U64):
+  !(nlMask(w) != 0u64) ||
+    (firstNlIndex(w) < 8u64 && ((w >> (firstNlIndex(w) * 8u64)) & 255u64) == 10u64 &&
+     (nlMask(w) & ((1u64 << (firstNlIndex(w) * 8u64)) -% 1u64)) == 0u64)
+  proof by bv
+
+// ... and the last newline index holds a newline and no later byte does.
+law last_nl_index(w: U64):
+  !(nlMask(w) != 0u64) ||
+    (lastNlIndex(w) < 8u64 && ((w >> ((lastNlIndex(w) *% 8u64) & 63u64)) & 255u64) == 10u64 &&
+     ((nlMask(w) >> ((lastNlIndex(w) *% 8u64) & 63u64)) >> 8u64) == 0u64)
+  proof by bv
+
+// A word without newlines: both indices say 8 and its count is 0.
+law no_nl_index(w: U64):
+  !(nlMask(w) == 0u64) || (firstNlIndex(w) == 8u64 && lastNlIndex(w) == 8u64 && nlCountWord(w) == 0u64)
+  proof by bv
+
+// Binary detection: the first NUL index of a word holds a zero byte and no earlier byte does.
+law first_nul_index(w: U64):
+  !(zeroMask(w) != 0u64) ||
+    (firstNulIndex(w) < 8u64 && ((w >> (firstNulIndex(w) * 8u64)) & 255u64) == 0u64 &&
+     (zeroMask(w) & ((1u64 << (firstNulIndex(w) * 8u64)) -% 1u64)) == 0u64)
+  proof by bv

@@ -1,5 +1,0 @@
-[package]
-name = "rg"
-[deps]
-rgcore = { path = "../core" }
-regex = { path = "../../clever-regex/src" }

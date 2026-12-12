@@ -1,0 +1,964 @@
+package clevergrep
+
+// Gitignore patterns (git's gitignore(5), as ripgrep's `ignore` crate reads them): parsed
+// into rules in a caller's arena, then matched against paths split into components.
+//
+// A rule's pattern is split at `/` into components; a component is either `**` (any number
+// of path components, also none) or a glob matched against one path component (`*` any
+// bytes, `?` one byte, `[..]` a set, `\` escapes). A pattern with a slash at its start or in
+// its middle is anchored at the directory of its ignore file; otherwise it matches the last
+// component (the file name) at any depth. A trailing `/` restricts it to directories, a
+// leading `!` negates it.
+//
+// Which rule decides (ripgrep's order, its `ignore` crate): ignore files of a higher kind
+// first, `.rgignore` over `.ignore` over `.gitignore` over `.git/info/exclude` over the
+// global excludes file, whatever their depth; within one kind the deepest file with a
+// matching rule, and in it the last matching line.
+//
+// Matching the components of an anchored rule is a bit-parallel automaton over pattern
+// components: bit j means "the first j components matched". Its step is a few word
+// operations whose laws the kernel proves (end of file); a path of at most 63 components
+// per rule is matched that way (longer ones by the same step on the low 63, which is
+// exact because a rule has at most 63 components).
+//
+// Arena layout (every field a little-endian U32, `wr`/`rd` guarded: no trap):
+//   rule: [len][flags][base][ncomp] then ncomp components [kind][len] + bytes (padded to 4)
+//   flags: NEG 1, DIRONLY 2, ANCHORED 4, the file's kind << 8 (K_GLOBAL 0 .. K_RGIGNORE 4);
+//   component kind: GLOB 1, DSTAR 2, ANY 3 (one whole component); a GLOB's shape above it
+//   (kind | shape << 8): SH_LIT no `*?[\` (the name itself), SH_SUFFIX `*` then such bytes,
+//   SH_PREFIX such bytes then `*`, else SH_GLOB; the first three match by comparing bytes
+
+const R_NEG: U64 = 1u64
+const R_DIRONLY: U64 = 2u64
+const R_ANCHORED: U64 = 4u64
+const C_GLOB: U64 = 1u64
+const C_DSTAR: U64 = 2u64
+const C_ANY: U64 = 3u64
+const MAX_COMP: U64 = 63u64
+const SH_GLOB: U64 = 0u64
+const SH_LIT: U64 = 1u64
+const SH_SUFFIX: U64 = 2u64
+const SH_PREFIX: U64 = 3u64
+const RULE_HDR: U64 = 16u64
+const K_GLOBAL: U64 = 0u64
+const K_EXCLUDE: U64 = 1u64
+const K_GITIGNORE: U64 = 2u64
+const K_IGNORE: U64 = 3u64
+const K_RGIGNORE: U64 = 4u64
+
+inline fun rdb(b: &Bytes, at: U64): U64 = if (at < b.len) { b[at].toU64() } else { 0u64 }
+inline fun rd32g(b: &Bytes, at: U64): U64 =
+  if (at <= b.len && b.len - at >= 4u64) { b.loadLe32(at).toU64() } else { 0u64 }
+inline fun wr32g(b: &mut Bytes, at: U64, v: U64) {
+  if (at <= b.len && b.len - at >= 4u64) { b.storeLe32(at, v.truncU32()) }
+}
+inline fun wrb(b: &mut Bytes, at: U64, v: U64) { if (at < b.len) { b[at] = v.truncU8() } }
+
+// ---------------------------------------------------------------- the component automaton
+
+// One path component: components j whose glob matched it move to j +% 1 (`m`), `**`
+// components stay (`l`); then the closure lets a `**` match no component (`z`).
+fun compStep(s: U64, m: U64, l: U64, z: U64): U64 = closure(((s & m) << 1) | (s & l), z)
+
+// `**` components matching nothing: bit j +% 1 joins bit j when j is a `**`. One step
+// suffices because two `**` are never adjacent (they are merged when parsed).
+fun closure(s: U64, z: U64): U64 = s | ((s & z) << 1)
+
+// ---------------------------------------------------------------- one component's glob
+
+// Does the set `[..]` at pat[ps, pe) (between the brackets, `!` or `^` first negates) hold c?
+@noabort(strict)
+fun classHas(pat: &Bytes, ps: U64, pe: U64, c: U64): Bool {
+  var i = ps
+  var neg = false
+  if (i < pe && (rdb(pat, i) == 33u64 || rdb(pat, i) == 94u64)) {
+    neg = true
+    i = i +% 1u64
+  }
+  var hit = false
+  var fuel = pe -% i +% 1u64
+  while (i < pe && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    var lo = rdb(pat, i)
+    // `]` first in the set is a member; `\` escapes
+    if (lo == 92u64 && i +% 1u64 < pe) {
+      i = i +% 1u64
+      lo = rdb(pat, i)
+    }
+    var hi = lo
+    if (i +% 2u64 < pe && rdb(pat, i +% 1u64) == 45u64) {
+      hi = rdb(pat, i +% 2u64)
+      if (hi == 92u64 && i +% 3u64 < pe) {
+        hi = rdb(pat, i +% 3u64)
+        i = i +% 1u64
+      }
+      i = i +% 2u64
+    }
+    if (inRange(c, lo, hi)) { hit = true }
+    i = i +% 1u64
+  }
+  if (neg) { !hit } else { hit }
+}
+
+fun inRange(c: U64, lo: U64, hi: U64): Bool = lo <= c && c <= hi
+
+// The end of the set that starts at pat[i] = `[` (the index of its `]`), or `pe` when it is
+// not closed (then `[` is an ordinary byte). A `]` right after `[` or `[!` is a member.
+@noabort(strict)
+fun classEnd(pat: &Bytes, i: U64, pe: U64): U64 {
+  var j = i +% 1u64
+  if (j < pe && (rdb(pat, j) == 33u64 || rdb(pat, j) == 94u64)) { j = j +% 1u64 }
+  if (j < pe && rdb(pat, j) == 93u64) { j = j +% 1u64 }
+  var fuel = pe -% j +% 1u64
+  while (j < pe && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val c = rdb(pat, j)
+    if (c == 93u64) { return j }
+    if (c == 92u64) { j = j +% 1u64 }
+    j = j +% 1u64
+  }
+  pe
+}
+
+// The pattern element at pat[i]: (kind, end) with kind 0 literal byte, 1 `?`, 2 `*`, 3 set.
+@noabort(strict)
+fun elemAt(pat: &Bytes, i: U64, pe: U64): (U64, U64) {
+  val c = rdb(pat, i)
+  if (c == 42u64) { return (2u64, i +% 1u64) }
+  if (c == 63u64) { return (1u64, i +% 1u64) }
+  if (c == 91u64) {
+    val e = classEnd(pat, i, pe)
+    if (e < pe) { return (3u64, e +% 1u64) }
+    return (0u64, i +% 1u64)
+  }
+  if (c == 92u64 && i +% 1u64 < pe) { return (0u64, i +% 2u64) }
+  (0u64, i +% 1u64)
+}
+
+// Does the element at pat[i, e) (kind k) match byte c?
+@noabort(strict)
+fun elemHas(pat: &Bytes, i: U64, e: U64, k: U64, c: U64): Bool {
+  if (k == 1u64) { return true }
+  if (k == 3u64) { return classHas(pat, i +% 1u64, e -% 1u64, c) }
+  // a literal (escaped: the byte after `\`)
+  val lit = if (rdb(pat, i) == 92u64 && e == i +% 2u64) { rdb(pat, i +% 1u64) } else { rdb(pat, i) }
+  lit == c
+}
+
+// Does the glob pat[ps, pe) match all of s[ss, se)? (`*` any run of bytes, no `/` inside a
+// component.) The classic two-pointer match with one backtrack point: after a mismatch the
+// last `*` takes one more byte; quadratic at worst, bounded by a fuel of (pattern +% 1) x
+// (text +% 1) steps.
+@noabort(strict)
+fun globMatch(pat: &Bytes, ps: U64, pe: U64, s: &Bytes, ss: U64, se: U64): Bool {
+  if (pe < ps || se < ss || pe > pat.len || se > s.len) { return false }
+  var pi = ps
+  var si = ss
+  var starP = NO_STAR
+  var starS = ss
+  var fuel = (pe - ps +% 1u64) *% (se - ss +% 2u64) +% 2u64
+  while (fuel > 0u64) decreases (fuel) {
+    fuel = fuel -% 1u64
+    var moved = false
+    if (pi < pe) {
+      val (k, e) = elemAt(pat, pi, pe)
+      if (k == 2u64) {
+        // a star: remember it, try it as empty first
+        starP = e
+        starS = si
+        pi = e
+        moved = true
+      } else if (si < se && elemHas(pat, pi, e, k, rdb(s, si))) {
+        pi = e
+        si = si +% 1u64
+        moved = true
+      }
+    } else if (si >= se) {
+      return true
+    }
+    if (!moved) {
+      // a mismatch (or text left over): the last star takes one more byte
+      if (starP == NO_STAR || starS >= se) { return false }
+      starS = starS +% 1u64
+      si = starS
+      pi = starP
+    }
+  }
+  false
+}
+
+const NO_STAR: U64 = 0xFFFFFFFFFFFFFFFFu64
+
+// ---------------------------------------------------------------- parsing
+
+// The rules of the ignore file `text`, appended to `ar` at `at` for files in directory depth
+// `base` (its number of path components below the root): the end of what was written
+// (`at` when nothing fits). Lines are split at `\n` (a `\r` before it is dropped).
+@noabort(strict)
+fun parseIgnore(text: &Bytes, ar: &mut Bytes, at: U64, base: U64, kind: U64): U64 {
+  var w = at
+  var i = 0u64
+  var fuel = text.len +% 1u64
+  while (i < text.len && fuel > 0u64) decreases (fuel) {
+    fuel = fuel -% 1u64
+    var e = i
+    while (e < text.len) decreases (text.len - e) {
+      if (rdb(text, e) == 10u64) { break }
+      e = e + 1u64
+    }
+    var le = e
+    if (le > i && rdb(text, le -% 1u64) == 13u64) { le = le -% 1u64 }
+    val r = parseLine(text, i, le, ar, w, base, kind)
+    w = r
+    i = e +% 1u64
+  }
+  w
+}
+
+// One line of an ignore file: a rule written at `w` (the new end), or `w` for a blank line, a
+// comment, or no room.
+@noabort(strict)
+fun parseLine(t: &Bytes, ls: U64, le0: U64, ar: &mut Bytes, w: U64, base: U64, kind: U64): U64 {
+  var s = ls
+  var le = le0
+  if (s >= le) { return w }
+  if (rdb(t, s) == 35u64) { return w }
+  // trailing spaces go, unless escaped
+  while (le > s) decreases (le) {
+    if (rdb(t, le -% 1u64) != 32u64 || (le -% 1u64 > s && rdb(t, le -% 2u64) == 92u64)) { break }
+    le = le - 1u64
+  }
+  if (s >= le) { return w }
+  var flags = 0u64
+  if (rdb(t, s) == 33u64) {
+    flags = flags | R_NEG
+    s = s +% 1u64
+  } else if (rdb(t, s) == 92u64 && s +% 1u64 < le && (rdb(t, s +% 1u64) == 33u64 || rdb(t, s +% 1u64) == 35u64)) {
+    s = s +% 1u64
+  }
+  if (s < le && rdb(t, le -% 1u64) == 47u64) {
+    flags = flags | R_DIRONLY
+    le = le -% 1u64
+  }
+  if (s >= le) { return w }
+  // anchored: a slash before the end (a leading one is dropped)
+  var j = s
+  while (j < le) decreases (le - j) {
+    if (rdb(t, j) == 47u64) { flags = flags | R_ANCHORED }
+    j = j + 1u64
+  }
+  if (rdb(t, s) == 47u64) { s = s +% 1u64 }
+  if (s >= le) { return w }
+  // the components
+  val hdr = w
+  var o = w +% RULE_HDR
+  var n = 0u64
+  var cs = s
+  var prevDstar = false
+  var fuel = le - s +% 2u64
+  while (cs <= le && fuel > 0u64) decreases (fuel) {
+    fuel = fuel -% 1u64
+    var ce = cs
+    while (ce < le) decreases (le - ce) {
+      if (rdb(t, ce) == 47u64) { break }
+      ce = ce + 1u64
+    }
+    val clen = ce - cs
+    if (clen > 0u64) {
+      val isDstar = clen == 2u64 && rdb(t, cs) == 42u64 && rdb(t, cs +% 1u64) == 42u64
+      // a trailing `/**`: one component at least, then any number
+      val lastOne = ce >= le
+      if (isDstar && lastOne && n > 0u64) {
+        if (n +% 2u64 > MAX_COMP || o +% 16u64 > ar.len) { return w }
+        wr32g(ar, o, C_ANY)
+        wr32g(ar, o +% 4u64, 0u64)
+        o = o +% 8u64
+        wr32g(ar, o, C_DSTAR)
+        wr32g(ar, o +% 4u64, 0u64)
+        o = o +% 8u64
+        n = n +% 2u64
+        prevDstar = true
+      } else if (isDstar) {
+        if (!prevDstar) {
+          if (n +% 1u64 > MAX_COMP || o +% 8u64 > ar.len) { return w }
+          wr32g(ar, o, C_DSTAR)
+          wr32g(ar, o +% 4u64, 0u64)
+          o = o +% 8u64
+          n = n +% 1u64
+          prevDstar = true
+        }
+      } else {
+        val padded = (clen +% 3u64) & ~3u64
+        if (n +% 1u64 > MAX_COMP || o +% 8u64 +% padded > ar.len || padded < clen) { return w }
+        // the shape: where the glob's special bytes are
+        var nspec = 0u64
+        var q = 0u64
+        while (q < clen) decreases (clen - q) {
+          val c = rdb(t, cs +% q)
+          if (c == 42u64 || c == 63u64 || c == 91u64 || c == 92u64) { nspec = nspec +% 1u64 }
+          q = q + 1u64
+        }
+        val shape = if (nspec == 0u64) { SH_LIT }
+          else if (nspec == 1u64 && rdb(t, cs) == 42u64) { SH_SUFFIX }
+          else if (nspec == 1u64 && rdb(t, cs +% clen -% 1u64) == 42u64) { SH_PREFIX }
+          else { SH_GLOB }
+        wr32g(ar, o, C_GLOB | (shape << 8))
+        wr32g(ar, o +% 4u64, clen)
+        var k = 0u64
+        while (k < clen) decreases (clen - k) {
+          wrb(ar, o +% 8u64 +% k, rdb(t, cs +% k))
+          k = k + 1u64
+        }
+        o = o +% 8u64 +% padded
+        n = n +% 1u64
+        prevDstar = false
+      }
+    }
+    cs = ce +% 1u64
+  }
+  if (n == 0u64) { return w }
+  // an unanchored rule matches the file name only: one component
+  if ((flags & R_ANCHORED) == 0u64 && n != 1u64) { return w }
+  wr32g(ar, hdr, o -% hdr)
+  wr32g(ar, hdr +% 4u64, flags | ((kind & 255u64) << 8))
+  wr32g(ar, hdr +% 8u64, base)
+  wr32g(ar, hdr +% 12u64, n)
+  o
+}
+
+// ---------------------------------------------------------------- matching
+
+// Does the glob component at ar[p, p + len) (of `shape`) match all of s[a, b)?
+@noabort(strict)
+fun compMatch(ar: &Bytes, p: U64, len: U64, shape: U64, s: &Bytes, a: U64, b: U64): Bool {
+  if (b < a || b > s.len) { return false }
+  val n = b - a
+  if (shape == SH_LIT) {
+    return n == len && bytesEq(ar, p, s, a, n)
+  }
+  if (shape == SH_SUFFIX && len > 0u64) {
+    val m = len - 1u64
+    return n >= m && bytesEq(ar, p +% 1u64, s, b - m, m)
+  }
+  if (shape == SH_PREFIX && len > 0u64) {
+    val m = len - 1u64
+    return n >= m && bytesEq(ar, p, s, a, m)
+  }
+  globMatch(ar, p, p +% len, s, a, b)
+}
+
+// x[xo, xo + n) == y[yo, yo + n)? (compared from the end: names differ there most)
+@noabort(strict)
+fun bytesEq(x: &Bytes, xo: U64, y: &Bytes, yo: U64, n: U64): Bool {
+  var k = n
+  while (k > 0u64) decreases (k) {
+    k = k - 1u64
+    if (rdb(x, xo +% k) != rdb(y, yo +% k)) { return false }
+  }
+  true
+}
+
+// Does the rule at `r` match the path whose components are s[cs[k], ce[k]) for k < np
+// (component offsets as pairs of U32 in `comps`), a directory when `isDir`?
+@noabort(strict)
+fun ruleMatches(ar: &Bytes, r: U64, s: &Bytes, comps: &Bytes, np: U64, isDir: Bool): Bool {
+  val flags = rd32g(ar, r +% 4u64)
+  val base = rd32g(ar, r +% 8u64)
+  val n = rd32g(ar, r +% 12u64)
+  if ((flags & R_DIRONLY) != 0u64 && !isDir) { return false }
+  if (np == 0u64 || base >= np || n == 0u64 || n > MAX_COMP) { return false }
+  if ((flags & R_ANCHORED) == 0u64) {
+    // the file name
+    val k = np -% 1u64
+    val kw = rd32g(ar, r +% RULE_HDR)
+    val kind = kw & 255u64
+    val len = rd32g(ar, r +% RULE_HDR +% 4u64)
+    val a = rd32g(comps, k *% 8u64)
+    val b = rd32g(comps, k *% 8u64 +% 4u64)
+    if (kind != C_GLOB) { return kind == C_ANY || kind == C_DSTAR }
+    return compMatch(ar, r +% RULE_HDR +% 8u64, len, kw >> 8, s, a, b)
+  }
+  // the components below the rule's directory, through the automaton
+  var l = 0u64
+  var z = 0u64
+  var o = r +% RULE_HDR
+  var j = 0u64
+  while (j < n && j < MAX_COMP) decreases (MAX_COMP - j) {
+    val kind = rd32g(ar, o) & 255u64
+    val len = rd32g(ar, o +% 4u64)
+    if (kind == C_DSTAR) {
+      l = l | (1u64 << (j & 63u64))
+      z = z | (1u64 << (j & 63u64))
+    }
+    o = o +% 8u64 +% ((len +% 3u64) & ~3u64)
+    j = j +% 1u64
+  }
+  var st = closure(1u64, z)
+  var k = base
+  while (k < np) decreases (np - k) {
+    val a = rd32g(comps, k *% 8u64)
+    val b = rd32g(comps, k *% 8u64 +% 4u64)
+    // which components match this path component
+    var m = 0u64
+    var oo = r +% RULE_HDR
+    var jj = 0u64
+    while (jj < n && jj < MAX_COMP) decreases (MAX_COMP - jj) {
+      val kw = rd32g(ar, oo)
+      val kind = kw & 255u64
+      val len = rd32g(ar, oo +% 4u64)
+      if (((st >> (jj & 63u64)) & 1u64) != 0u64) {
+        if (kind == C_ANY) { m = m | (1u64 << (jj & 63u64)) }
+        else if (kind == C_GLOB && compMatch(ar, oo +% 8u64, len, kw >> 8, s, a, b)) { m = m | (1u64 << (jj & 63u64)) }
+      }
+      oo = oo +% 8u64 +% ((len +% 3u64) & ~3u64)
+      jj = jj +% 1u64
+    }
+    st = compStep(st, m, l, z)
+    if (st == 0u64) { return false }
+    k = k + 1u64
+  }
+  ((st >> (n & 63u64)) & 1u64) != 0u64
+}
+
+// The verdict of the rules in ar[from, to) for a path: 0 no rule matches, 1 ignored, 2
+// whitelisted (a negated rule decided). Rules are in order of depth (shallow first), so the
+// last match of a kind is its deepest file's last matching line; the highest kind with a
+// match decides.
+@noabort(strict)
+fun verdict(ar: &Bytes, from: U64, to: U64, s: &Bytes, comps: &Bytes, np: U64, isDir: Bool): U64 {
+  // two bits per kind: 0 none, 1 ignore, 2 whitelist
+  var vs = 0u64
+  var r = from
+  var fuel = to -% from +% 1u64
+  while (r < to && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val len = rd32g(ar, r)
+    if (len < RULE_HDR) { return decide(vs) }
+    if (ruleMatches(ar, r, s, comps, np, isDir)) {
+      val flags = rd32g(ar, r +% 4u64)
+      val k = ((flags >> 8) & 7u64) *% 2u64
+      val v = if ((flags & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+      vs = (vs & ~(3u64 << (k & 63u64))) | (v << (k & 63u64))
+    }
+    r = r +% len
+  }
+  decide(vs)
+}
+
+// The verdict of the highest kind that matched (two bits per kind, kind 4 highest).
+fun decide(vs: U64): U64 {
+  if (((vs >> 8) & 3u64) != 0u64) { (vs >> 8) & 3u64 }
+  else if (((vs >> 6) & 3u64) != 0u64) { (vs >> 6) & 3u64 }
+  else if (((vs >> 4) & 3u64) != 0u64) { (vs >> 4) & 3u64 }
+  else if (((vs >> 2) & 3u64) != 0u64) { (vs >> 2) & 3u64 }
+  else { vs & 3u64 }
+}
+
+// ---------------------------------------------------------------- O(1) compiled rule index
+//
+// Compiles an immutable rule arena `ar[0, arLen)` into a flat Buf<U64> index once per
+// `.gitignore` snapshot (cached per worker by ruleId):
+//   - 256-bucket separate-chaining hash table for unanchored SH_LIT (exact filename) rules
+//   - 256-bucket separate-chaining hash table for unanchored `*.ext` (single-dot suffix) rules
+//   - 256-bit last-byte bitmask + chain for remaining unanchored SH_SUFFIX rules (e.g. `*~`)
+//   - 256-bit first-byte bitmask + chain for unanchored SH_PREFIX rules (e.g. `.tmp_*`)
+//   - chain for remaining general unanchored rules (usually 0..3)
+//   - chain for anchored rules (pre-evaluated ONCE per directory via `prepAnchored`)
+//
+// Every rule gets a unique priority `prio = (kind << 28) | ord` (higher wins), which is
+// mathematically identical to `verdict` (highest kind wins; within a kind, last rule wins).
+
+const IX_HASNEG: U64 = 0u64
+const IX_SUF_M0: U64 = 1u64
+const IX_SUF_M1: U64 = 2u64
+const IX_SUF_M2: U64 = 3u64
+const IX_SUF_M3: U64 = 4u64
+const IX_PRE_M0: U64 = 5u64
+const IX_PRE_M1: U64 = 6u64
+const IX_PRE_M2: U64 = 7u64
+const IX_PRE_M3: U64 = 8u64
+const IX_SUF_HEAD: U64 = 9u64
+const IX_PRE_HEAD: U64 = 10u64
+const IX_GEN_HEAD: U64 = 11u64
+const IX_ANCH_HEAD: U64 = 12u64
+// Packed low bound for general patterns and bitmap of exact rule lengths.
+const IX_GEN_DOTS: U64 = 13u64
+const IX_EXACT_LENGTHS: U64 = 14u64
+const IX_ANCH_DEPTHS: U64 = 15u64      // bitmask of anchored endDepths (bit 63 = recursive/deep)
+const IX_EXACT_BKT: U64 = 16u64      // 256 buckets: [16 .. 272)
+const IX_EXT_BKT: U64 = 272u64       // 256 buckets: [272 .. 528)
+// File-only exact-length filter excludes directory-only rules. Extension rules
+// are indexed by final byte before looking for the dot or hashing the suffix.
+const IX_FILE_LENGTHS: U64 = 528u64
+const IX_EXT_M0: U64 = 529u64       // four words cover all 256 final bytes
+const IX_NODES: U64 = 533u64         // 3-word nodes: [ruleOff, prioAndFlags, nextNode]
+
+@noabort(strict)
+inline fun hashBytes(b: &Bytes, from: U64, to: U64): U64 {
+  var h = 2166136261u64
+  var i = from
+  var fuel = to -% from +% 1u64
+  while (i < to && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    h = (h ^ rdb(b, i)) *% 16777619u64
+    i = i +% 1u64
+  }
+  h ^ (h >> 16)
+}
+
+@noabort(strict)
+inline fun idxRd(idx: &Buf<U64>, k: U64): U64 = if (k < idx.len) { idx[k] } else { 0u64 }
+
+inline fun idxWr(idx: &mut Buf<U64>, k: U64, v: U64) { if (k < idx.len) { idx[k] = v } }
+
+// Is `ar[p, p + len)` a `*.ext` pattern (`*`, then `.`, then >= 1 non-dot bytes)?
+@noabort(strict)
+fun isDotExt(ar: &Bytes, p: U64, len: U64): Bool {
+  if (len < 3u64 || rdb(ar, p) != 42u64 || rdb(ar, p +% 1u64) != 46u64) { return false }
+  var i = 2u64
+  while (i < len) decreases (len - i) {
+    if (rdb(ar, p +% i) == 46u64) { return false }
+    i = i + 1u64
+  }
+  true
+}
+
+// Compile `ar[0, arLen)` into `idx` (reuses `idx`'s capacity).
+fun buildRuleIndex(ar: &Bytes, arLen: U64, idx: &mut Buf<U64>) {
+  idx.clear()
+  if (arLen == 0u64) { return }
+  idx.resize(IX_NODES, 0u64)
+  var r = 0u64
+  var ord = 0u64
+  var fuel = arLen +% 1u64
+  while (r < arLen && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val rlen = rd32g(ar, r)
+    if (rlen < RULE_HDR) { break }
+    ord = ord +% 1u64
+    val flags = rd32g(ar, r +% 4u64)
+    val kind = (flags >> 8) & 7u64
+    val prio = (kind << 28) | (ord & 0x0FFFFFFFu64)
+    val pf = (prio << 4) | (flags & 3u64)
+    if ((flags & R_NEG) != 0u64) { idxWr(idx, IX_HASNEG, 1u64) }
+    val node = idx.len
+    if ((flags & R_ANCHORED) != 0u64) {
+      // A fixed component count can only match at one depth. Encode it
+      // in unused high bits, with zero reserved for recursive patterns.
+      var limit = rd32g(ar, r +% 12u64)
+      var off = r +% RULE_HDR
+      var c = 0u64
+      while (c < limit && c < MAX_COMP) decreases (MAX_COMP - c) {
+        if ((rd32g(ar, off) & 255u64) == C_DSTAR) { limit = 0u64 }
+        val n = rd32g(ar, off +% 4u64)
+        off = off +% 8u64 +% ((n +% 3u64) & ~3u64)
+        c = c + 1u64
+      }
+      val endDepth = if (limit == 0u64) 0u64 else rd32g(ar, r +% 8u64) +% limit
+      val dbit = if (endDepth == 0u64 || endDepth >= 63u64) { 1u64 << 63 } else { 1u64 << endDepth }
+      idxWr(idx, IX_ANCH_DEPTHS, idxRd(idx, IX_ANCH_DEPTHS) | dbit)
+      val prev = idxRd(idx, IX_ANCH_HEAD)
+      idx.push(r)
+      idx.push(pf | (endDepth << 40))
+      idx.push(prev)
+      idxWr(idx, IX_ANCH_HEAD, node)
+    } else {
+      val kw = rd32g(ar, r +% RULE_HDR)
+      val ck = kw & 255u64
+      val sh = kw >> 8
+      val clen = rd32g(ar, r +% RULE_HDR +% 4u64)
+      val patOff = r +% RULE_HDR +% 8u64
+      if (ck == C_GLOB && sh == SH_LIT) {
+        idxWr(idx, IX_EXACT_LENGTHS, idxRd(idx, IX_EXACT_LENGTHS) | (1u64 << (clen & 63u64)))
+        if ((flags & R_DIRONLY) == 0u64) {
+          idxWr(idx, IX_FILE_LENGTHS, idxRd(idx, IX_FILE_LENGTHS) | (1u64 << (clen & 63u64)))
+        }
+        val bkt = IX_EXACT_BKT +% (hashBytes(ar, patOff, patOff +% clen) & 255u64)
+        val prev = idxRd(idx, bkt)
+        idx.push(r)
+        idx.push(pf)
+        idx.push(prev)
+        idxWr(idx, bkt, node)
+      } else if (ck == C_GLOB && sh == SH_SUFFIX && clen > 1u64) {
+        if (isDotExt(ar, patOff, clen)) {
+          val tailByte = rdb(ar, patOff +% clen -% 1u64) & 255u64
+          val slot = IX_EXT_M0 +% (tailByte >> 6)
+          idxWr(idx, slot, idxRd(idx, slot) | (1u64 << (tailByte & 63u64)))
+          val bkt = IX_EXT_BKT +% (hashBytes(ar, patOff +% 2u64, patOff +% clen) & 255u64)
+          val prev = idxRd(idx, bkt)
+          idx.push(r)
+          idx.push(pf)
+          idx.push(prev)
+          idxWr(idx, bkt, node)
+        } else {
+          val lastB = rdb(ar, patOff +% clen -% 1u64) & 255u64
+          val mw = IX_SUF_M0 +% (lastB >> 6)
+          idxWr(idx, mw, idxRd(idx, mw) | (1u64 << (lastB & 63u64)))
+          val prev = idxRd(idx, IX_SUF_HEAD)
+          idx.push(r)
+          idx.push(pf)
+          idx.push(prev)
+          idxWr(idx, IX_SUF_HEAD, node)
+        }
+      } else if (ck == C_GLOB && sh == SH_PREFIX && clen > 1u64) {
+        val firstB = rdb(ar, patOff) & 255u64
+        val mw = IX_PRE_M0 +% (firstB >> 6)
+        idxWr(idx, mw, idxRd(idx, mw) | (1u64 << (firstB & 63u64)))
+        val prev = idxRd(idx, IX_PRE_HEAD)
+        idx.push(r)
+        idx.push(pf)
+        idx.push(prev)
+        idxWr(idx, IX_PRE_HEAD, node)
+      } else {
+        // Route general globs with a compulsory literal first byte (e.g. `\#*#`, `foo*.bar`)
+        // into the 256-bit first-byte prefix table (flagged with bit 40) so non-matching
+        // filenames skip them in 1 cycle and IX_GEN_DOTS stays high!
+        var litFirst = 0u64
+        var hasLitFirst = false
+        if (ck == C_GLOB && clen > 0u64) {
+          val fb = rdb(ar, patOff) & 255u64
+          if (fb == 92u64 && clen >= 2u64) {
+            litFirst = rdb(ar, patOff +% 1u64) & 255u64
+            hasLitFirst = true
+          } else if (fb != 42u64 && fb != 63u64 && fb != 91u64 && fb != 92u64) {
+            litFirst = fb
+            hasLitFirst = true
+          }
+        }
+        if (hasLitFirst) {
+          val mw = IX_PRE_M0 +% (litFirst >> 6)
+          idxWr(idx, mw, idxRd(idx, mw) | (1u64 << (litFirst & 63u64)))
+          val prev = idxRd(idx, IX_PRE_HEAD)
+          idx.push(r)
+          idx.push(pf | (1u64 << 40))
+          idx.push(prev)
+          idxWr(idx, IX_PRE_HEAD, node)
+        } else {
+          // Count only compulsory literal dots before the first escape
+          // or bracket. The remainder may be optional within a class.
+          var dots = 0u64
+          var j = 0u64
+          while (ck == C_GLOB && j < clen) decreases (clen - j) {
+            val b = rdb(ar, patOff +% j)
+            if (b == 91u64 || b == 92u64) { break }
+            if (b == 46u64) { dots = dots + 1u64 }
+            j = j + 1u64
+          }
+          val prev = idxRd(idx, IX_GEN_HEAD)
+          if (prev == 0u64 || dots < idxRd(idx, IX_GEN_DOTS)) { idxWr(idx, IX_GEN_DOTS, dots) }
+          idx.push(r)
+          idx.push(pf)
+          idx.push(prev)
+          idxWr(idx, IX_GEN_HEAD, node)
+        }
+      }
+    }
+    r = r +% rlen
+  }
+}
+
+// Pre-evaluate all anchored rules up to directory `depth` ONCE per directory.
+// Appends 5-word active records `[r, pf, st, l, z]` to `active`.
+fun prepAnchored(ar: &Bytes, idx: &Buf<U64>, s: &Bytes, comps: &Bytes, depth: U64, active: &mut Buf<U64>) {
+  active.clear()
+  if (idx.len < IX_NODES) { return }
+  val am = idxRd(idx, IX_ANCH_DEPTHS)
+  val dbit = if (depth +% 1u64 < 63u64) { 1u64 << (depth +% 1u64) } else { 1u64 << 63 }
+  if ((am & (dbit | (1u64 << 63))) == 0u64) { return }
+  var node = idxRd(idx, IX_ANCH_HEAD)
+  var fuel = idx.len +% 1u64
+  while (node >= IX_NODES && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val r = idxRd(idx, node)
+    val packed = idxRd(idx, node +% 1u64)
+    val pf = packed & 0xFFFFFFFFFFu64
+    node = idxRd(idx, node +% 2u64)
+    val endDepth = packed >> 40
+    val base = rd32g(ar, r +% 8u64)
+    val n = rd32g(ar, r +% 12u64)
+    if ((endDepth == 0u64 || endDepth == depth +% 1u64) && base <= depth && n > 0u64 && n <= MAX_COMP) {
+      var l = 0u64
+      var z = 0u64
+      var o = r +% RULE_HDR
+      var j = 0u64
+      while (j < n && j < MAX_COMP) decreases (MAX_COMP - j) {
+        val ck = rd32g(ar, o) & 255u64
+        val clen = rd32g(ar, o +% 4u64)
+        if (ck == C_DSTAR) {
+          l = l | (1u64 << (j & 63u64))
+          z = z | (1u64 << (j & 63u64))
+        }
+        o = o +% 8u64 +% ((clen +% 3u64) & ~3u64)
+        j = j +% 1u64
+      }
+      var st = closure(1u64, z)
+      var k = base
+      while (k < depth && st != 0u64) decreases (depth - k) {
+        val a = rd32g(comps, k *% 8u64)
+        val b = rd32g(comps, k *% 8u64 +% 4u64)
+        var m = 0u64
+        var oo = r +% RULE_HDR
+        var jj = 0u64
+        while (jj < n && jj < MAX_COMP) decreases (MAX_COMP - jj) {
+          val kw = rd32g(ar, oo)
+          val ck = kw & 255u64
+          val clen = rd32g(ar, oo +% 4u64)
+          if (((st >> (jj & 63u64)) & 1u64) != 0u64) {
+            if (ck == C_ANY) { m = m | (1u64 << (jj & 63u64)) }
+            else if (ck == C_GLOB && compMatch(ar, oo +% 8u64, clen, kw >> 8, s, a, b)) { m = m | (1u64 << (jj & 63u64)) }
+          }
+          oo = oo +% 8u64 +% ((clen +% 3u64) & ~3u64)
+          jj = jj +% 1u64
+        }
+        st = compStep(st, m, l, z)
+        k = k + 1u64
+      }
+      if (st != 0u64) {
+        active.push(r)
+        active.push(pf)
+        active.push(st)
+        active.push(l)
+        active.push(z)
+      }
+    }
+  }
+}
+
+// Fast O(1) indexed verdict for entry `nm` (at `depth`) inside a directory whose active
+// anchored rules were prepared in `active`. Returns 0 none, 1 ignore, 2 whitelist.
+@noabort(strict)
+fun verdictIndexed(ar: &Bytes, idx: &Buf<U64>, active: &Buf<U64>, nm: &Bytes, isDir: Bool): U64 {
+  if (idx.len < IX_NODES || nm.len == 0u64) { return 0u64 }
+  val nlen = nm.len
+  var bestPrio = 0u64
+  var bestV = 0u64
+
+  // A length bitmap can reject exact rules before hashing.
+  val lastB = rdb(nm, nlen -% 1u64) & 255u64
+  val maybeExt = ((idxRd(idx, IX_EXT_M0 +% (lastB >> 6)) >> (lastB & 63u64)) & 1u64) != 0u64
+  val lenMask = if (isDir) { IX_EXACT_LENGTHS } else { IX_FILE_LENGTHS }
+  val maybeExact = ((idxRd(idx, lenMask) >> (nlen & 63u64)) & 1u64) != 0u64
+  var lastDot = nlen
+  var dots = 0u64
+  var i = nlen
+  val minimum = if (idxRd(idx, IX_GEN_HEAD) == 0u64) { 0u64 } else { idxRd(idx, IX_GEN_DOTS) }
+  while (i > 0u64 && (dots < minimum || (maybeExt && lastDot == nlen))) decreases (i) {
+    i = i - 1u64
+    if (rdb(nm, i) == 46u64) {
+      if (lastDot == nlen) { lastDot = i }
+      dots = dots +% 1u64
+    }
+  }
+  var node = if (maybeExact) { idxRd(idx, IX_EXACT_BKT +% (hashBytes(nm, 0u64, nlen) & 255u64)) } else { 0u64 }
+  var fuel = idx.len +% 1u64
+  while (node >= IX_NODES && fuel > 0u64) decreases (fuel) {
+    fuel = fuel - 1u64
+    val r = idxRd(idx, node)
+    val pf = idxRd(idx, node +% 1u64)
+    node = idxRd(idx, node +% 2u64)
+    val prio = pf >> 4
+    if (prio > bestPrio && ((pf & R_DIRONLY) == 0u64 || isDir)) {
+      val clen = rd32g(ar, r +% RULE_HDR +% 4u64)
+      if (clen == nlen && bytesEq(ar, r +% RULE_HDR +% 8u64, nm, 0u64, nlen)) {
+        bestPrio = prio
+        bestV = if ((pf & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+      }
+    }
+  }
+
+  // 2. Extension hash bucket (`*.ext`)
+  if (maybeExt && lastDot +% 1u64 < nlen) {
+    val extStart = lastDot +% 1u64
+    val extLen = nlen -% extStart
+    val hExt = hashBytes(nm, extStart, nlen)
+    var en = idxRd(idx, IX_EXT_BKT +% (hExt & 255u64))
+    var ef = idx.len +% 1u64
+    while (en >= IX_NODES && ef > 0u64) decreases (ef) {
+      ef = ef - 1u64
+      val r = idxRd(idx, en)
+      val pf = idxRd(idx, en +% 1u64)
+      en = idxRd(idx, en +% 2u64)
+      val prio = pf >> 4
+      if (prio > bestPrio && ((pf & R_DIRONLY) == 0u64 || isDir)) {
+        val clen = rd32g(ar, r +% RULE_HDR +% 4u64)
+        // pattern is `*.` + ext, so clen == extLen + 2
+        if (clen == extLen +% 2u64 && bytesEq(ar, r +% RULE_HDR +% 10u64, nm, extStart, extLen)) {
+          bestPrio = prio
+          bestV = if ((pf & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+        }
+      }
+    }
+  }
+
+  // 3. Non-dot suffix rules (guarded by 256-bit last-byte mask)
+  if (((idxRd(idx, IX_SUF_M0 +% (lastB >> 6)) >> (lastB & 63u64)) & 1u64) != 0u64) {
+    var sn = idxRd(idx, IX_SUF_HEAD)
+    var sf = idx.len +% 1u64
+    while (sn >= IX_NODES && sf > 0u64) decreases (sf) {
+      sf = sf - 1u64
+      val r = idxRd(idx, sn)
+      val pf = idxRd(idx, sn +% 1u64)
+      sn = idxRd(idx, sn +% 2u64)
+      val prio = pf >> 4
+      if (prio > bestPrio && ((pf & R_DIRONLY) == 0u64 || isDir)) {
+        val clen = rd32g(ar, r +% RULE_HDR +% 4u64)
+        if (clen > 1u64) {
+          val m = clen -% 1u64
+          if (nlen >= m && bytesEq(ar, r +% RULE_HDR +% 9u64, nm, nlen -% m, m)) {
+            bestPrio = prio
+            bestV = if ((pf & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+          }
+        }
+      }
+    }
+  }
+
+  // 4. Prefix rules (guarded by 256-bit first-byte mask)
+  val firstB = rdb(nm, 0u64) & 255u64
+  if (((idxRd(idx, IX_PRE_M0 +% (firstB >> 6)) >> (firstB & 63u64)) & 1u64) != 0u64) {
+    var pn = idxRd(idx, IX_PRE_HEAD)
+    var pf0 = idx.len +% 1u64
+    while (pn >= IX_NODES && pf0 > 0u64) decreases (pf0) {
+      pf0 = pf0 - 1u64
+      val r = idxRd(idx, pn)
+      val packed = idxRd(idx, pn +% 1u64)
+      val pf = packed & 0xFFFFFFFFFFu64
+      val isGen = (packed & (1u64 << 40)) != 0u64
+      pn = idxRd(idx, pn +% 2u64)
+      val prio = pf >> 4
+      if (prio > bestPrio && ((pf & R_DIRONLY) == 0u64 || isDir)) {
+        val kw = rd32g(ar, r +% RULE_HDR)
+        val clen = rd32g(ar, r +% RULE_HDR +% 4u64)
+        val hit = if (isGen) {
+          compMatch(ar, r +% RULE_HDR +% 8u64, clen, kw >> 8, nm, 0u64, nlen)
+        } else if (clen > 1u64) {
+          val m = clen -% 1u64
+          nlen >= m && bytesEq(ar, r +% RULE_HDR +% 8u64, nm, 0u64, m)
+        } else { false }
+        if (hit) {
+          bestPrio = prio
+          bestV = if ((pf & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+        }
+      }
+    }
+  }
+
+  // 5. Remaining general unanchored rules (usually 0..3)
+  var gn = if (dots >= minimum) { idxRd(idx, IX_GEN_HEAD) } else { 0u64 }
+  var gf = idx.len +% 1u64
+  while (gn >= IX_NODES && gf > 0u64) decreases (gf) {
+    gf = gf - 1u64
+    val r = idxRd(idx, gn)
+    val pf = idxRd(idx, gn +% 1u64)
+    gn = idxRd(idx, gn +% 2u64)
+    val prio = pf >> 4
+    if (prio > bestPrio && ((pf & R_DIRONLY) == 0u64 || isDir)) {
+      val kw = rd32g(ar, r +% RULE_HDR)
+      val ck = kw & 255u64
+      val clen = rd32g(ar, r +% RULE_HDR +% 4u64)
+      val hit = if (ck != C_GLOB) { ck == C_ANY || ck == C_DSTAR }
+        else { compMatch(ar, r +% RULE_HDR +% 8u64, clen, kw >> 8, nm, 0u64, nlen) }
+      if (hit) {
+        bestPrio = prio
+        bestV = if ((pf & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+      }
+    }
+  }
+
+  // 6. Active anchored rules (pre-evaluated up to `depth`; step by `nm` once)
+  var ai = 0u64
+  val alen = active.len
+  while (ai <= alen && alen - ai >= 5u64) decreases (alen - ai) {
+    val r = idxRd(active, ai)
+    val pf = idxRd(active, ai +% 1u64)
+    val st0 = idxRd(active, ai +% 2u64)
+    val l = idxRd(active, ai +% 3u64)
+    val z = idxRd(active, ai +% 4u64)
+    ai = ai + 5u64
+    val prio = pf >> 4
+    if (prio > bestPrio && ((pf & R_DIRONLY) == 0u64 || isDir)) {
+      val n = rd32g(ar, r +% 12u64)
+      var m = 0u64
+      var oo = r +% RULE_HDR
+      var jj = 0u64
+      while (jj < n && jj < MAX_COMP) decreases (MAX_COMP - jj) {
+        val kw = rd32g(ar, oo)
+        val ck = kw & 255u64
+        val clen = rd32g(ar, oo +% 4u64)
+        if (((st0 >> (jj & 63u64)) & 1u64) != 0u64) {
+          if (ck == C_ANY) { m = m | (1u64 << (jj & 63u64)) }
+          else if (ck == C_GLOB && compMatch(ar, oo +% 8u64, clen, kw >> 8, nm, 0u64, nlen)) { m = m | (1u64 << (jj & 63u64)) }
+        }
+        oo = oo +% 8u64 +% ((clen +% 3u64) & ~3u64)
+        jj = jj +% 1u64
+      }
+      val st1 = compStep(st0, m, l, z)
+      if (((st1 >> (n & 63u64)) & 1u64) != 0u64) {
+        bestPrio = prio
+        bestV = if ((pf & R_NEG) != 0u64) { 2u64 } else { 1u64 }
+      }
+    }
+  }
+  bestV
+}
+
+// ---------------------------------------------------------------- laws
+
+// The step is monotone: more states in, more (never fewer) states out.
+law step_monotone(s1: U64, s2: U64, m: U64, l: U64, z: U64):
+  !((s1 & ~s2) == 0u64) || (compStep(s1, m, l, z) & ~compStep(s2, m, l, z)) == 0u64
+  proof by bv
+
+// A `**` state survives every path component (it loops).
+law dstar_persists(s: U64, m: U64, l: U64, z: U64):
+  ((s & l) & ~compStep(s, m, l, z)) == 0u64
+  proof by bv
+
+// A glob component moves its state one component on exactly when it matched: without a
+// `**` anywhere, the next state is the matched states shifted by one.
+law glob_step_exact(s: U64, m: U64):
+  compStep(s, m, 0u64, 0u64) == ((s & m) << 1)
+  proof by bv
+
+// The closure adds only the successors of `**` states and is idempotent when no two `**`
+// are adjacent (as the parser guarantees).
+law closure_idempotent(s: U64, z: U64):
+  !((z & (z << 1)) == 0u64) || closure(closure(s, z), z) == closure(s, z)
+  proof by bv
+
+// Set membership of a byte range is the two comparisons.
+law in_range_exact(c: U64, lo: U64, hi: U64):
+  inRange(c, lo, hi) == (c >= lo && c <= hi)
+  proof by bv
+
+// The decision is the verdict of the highest kind that matched: a `.rgignore` match (kind 4)
+// overrides every lower kind's.
+law decide_highest(vs: U64):
+  !(((vs >> 8) & 3u64) != 0u64) || decide(vs) == ((vs >> 8) & 3u64)
+  proof by bv
+
+// With no match of any kind there is no verdict.
+law decide_none(vs: U64):
+  !((vs & 1023u64) == 0u64) || decide(vs) == 0u64
+  proof by bv
+
+@noabort(strict)
+fun isBasenameSelector(ar: &Bytes, depth: U64): Bool {
+  ar.len >= RULE_HDR + 8u64 && rd32g(ar, 0u64) == ar.len &&
+    (rd32g(ar, 4u64) & (R_ANCHORED | R_DIRONLY | R_NEG)) == R_NEG &&
+    rd32g(ar, 8u64) <= depth && rd32g(ar, 12u64) == 1u64 &&
+    (rd32g(ar, RULE_HDR) & 255u64) == C_GLOB
+}
+
+// For a single positive basename selector, match the borrowed entry name
+// without constructing the full path. 0 means use the full rule engine.
+@noabort(strict)
+fun basenameSelector(ar: &Bytes, nm: &Bytes, dir: Bool, depth: U64): U64 {
+  if (ar.len < RULE_HDR + 8u64 || rd32g(ar, 0u64) != ar.len ||
+      (rd32g(ar, 4u64) & (R_ANCHORED | R_DIRONLY | R_NEG)) != R_NEG ||
+      rd32g(ar, 8u64) > depth || rd32g(ar, 12u64) != 1u64) { return 0u64 }
+  val kw = rd32g(ar, RULE_HDR)
+  if ((kw & 255u64) != C_GLOB) { return 0u64 }
+  if (dir || compMatch(ar, RULE_HDR + 8u64, rd32g(ar, RULE_HDR + 4u64), kw >> 8, nm, 0u64, nm.len)) { return 2u64 }
+  1u64
+}

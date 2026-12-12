@@ -1,0 +1,6 @@
+[package]
+name = "clevergrep"
+
+[[bin]]
+name = "clevergrep"
+entry = "src/main.clvr"

@@ -1,7 +1,7 @@
-package rg
+package clevergrep
 
-import rgcore.{nextNl, lineStartOf, countNl}
-import regex.{clever_regex_find_at}
+import self.rgcore.{nextNl, lineStartOf, countNl}
+import self.regex.{clever_regex_find_at}
 
 // The search of one byte range of a batch: what one `par for` task does. A batch is the
 // contents of files one after another, each ending in `\n` (the reader adds one when a file
@@ -43,6 +43,8 @@ const M_LINES: U64 = 0u64
 const M_LINES_N: U64 = 1u64
 const M_COUNT: U64 = 2u64
 const M_LIST: U64 = 3u64
+const M_FILES: U64 = 4u64     // --files: the paths that would be searched
+const M_WITHOUT: U64 = 5u64   // --files-without-match
 
 inline fun rd64(b: &Bytes, at: U64): U64 =
   if (at <= b.len && b.len - at >= 8u64) { b.loadLe64(at) } else { 0u64 }

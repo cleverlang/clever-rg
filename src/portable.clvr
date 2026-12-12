@@ -1,0 +1,42 @@
+package clevergrep
+
+// Portable capability adapters for the 0.2.3 release.
+// Turn complete 43-byte directory records into packed name records in place.
+// The output cursor advances more slowly than the input cursor.
+partial fun rgSlim(fs: &mut Fs, h: U64, buf: &mut Bytes, mode: U64): U64 {
+  val n = fs.scanRead(h, buf)
+  if (n > buf.len) { return fsFail }
+  var r = 0u64
+  var w = 0u64
+  while (r < n) {
+    if (n - r < 43u64) { return fsFail }
+    val len = ld16(buf, r + 1u64)
+    if (len == 0u64 || len > n - r - 43u64) { return fsFail }
+    for (i in 0u64 until 3u64) { buf[w+i] = buf[r+i] }
+    for (i in 0u64 until 8u64) {
+      buf[w+3u64+i] = if (mode == 1u64) { buf[r+19u64+i] } else { 0u8 }
+    }
+    for (i in 0u64 until len) { buf[w+11u64+i] = buf[r+43u64+i] }
+    w = w + 11u64 + len
+    r = r + 43u64 + len
+  }
+  w
+}
+
+fun rgReadFile(fs: &mut Fs, h: U64, name: &Bytes, buf: &mut Bytes, limit: U64): U64 {
+  if (limit > buf.len) { return fsFail }
+  val f = fs.scanOpenFile(h, name)
+  if (f >= fsFail - 3u64) { return f }
+  val r = fs.read(f, buf.sub(0u64, limit))
+  fs.close(f)
+  r
+}
+
+fun rgEntry(m: &Bytes, k: U64, end: U64, native: Bool): (U64, U8, U64, U64) {
+  if (native || end > m.len || k >= end || end - k < 11u64) {
+    return (0u64, 0u8, 0u64, 0u64)
+  }
+  val n = ld16(m, k+1u64)
+  if (n == 0u64 || n > end-k-11u64) { return (0u64, 0u8, 0u64, 0u64) }
+  (k + 11u64 + n, m[k], k + 11u64, n)
+}
